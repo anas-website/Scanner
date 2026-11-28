@@ -178,6 +178,14 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
 .poses li{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:16px;border:1.5px solid var(--line);font-size:13px;color:var(--mute);background:var(--panel2)}
 .poses li.done{border-color:var(--ok);color:var(--ink)}.poses li.done::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .poses li.next{border-color:var(--redInk);color:var(--ink)}
+.cbGrid{display:grid;grid-template-columns:1fr repeat(3,46px);gap:7px 8px;align-items:center;font-size:14px;margin:10px 0}
+.cbGrid b{font-weight:600;color:var(--mute);font-size:12px;text-align:center}
+.cbGrid i{height:13px;border-radius:7px;background:var(--panel2);border:1.5px solid var(--line)}
+.cbGrid i.done{background:var(--ok);border-color:var(--ok)}
+.cbGrid span.now{font-weight:700}
+.score{display:flex;align-items:baseline;gap:10px;border:1.5px solid var(--ok);border-radius:12px;padding:10px 14px;margin:8px 0}
+.score b{font:800 30px/1 "Sofia Sans Condensed",sans-serif}
+.score.warn{border-color:var(--warn)}
 .demoRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .linkBtn{background:none;border:0;color:#ff9a7a;font:600 15px/1.3 inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;padding:0 8px}
 .demoCtl{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:6;display:flex;align-items:center;gap:6px;border-radius:12px;padding:6px;max-width:calc(100% - 16px)}
@@ -207,11 +215,11 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
     <div class="rec glass" id="rec" hidden></div>
     <canvas id="loupe" width="240" height="240" hidden></canvas>
     <div id="startPane">
-      <div class="pic" data-pic="setup"></div>
-      <h1>Laser line 3D scanner</h1>
-      <p>Phone camera plus a red line laser. Calibrate once with a wall and a block, or with a printed sheet, then scan on a turntable or a slide.</p>
+      <div class="pic" data-pic="free"></div>
+      <h1>Handheld laser 3D scanner</h1>
+      <p>Phone camera plus a red line laser. Calibrate on your Creality board, stick reflective markers around the object, then scan by hand.</p>
       <div class="row center"><button class="btn primary" id="btnCam" type="button">Start camera</button><label class="btn">Open video or photo<input type="file" id="fileIn" accept="video/*,image/*" multiple hidden></label></div>
-      <button class="linkBtn" type="button" id="btnDemo">New here? Practise calibrating with a demo</button>
+      <button class="linkBtn" type="button" id="btnDemo" hidden>Practise the wall calibration with a demo</button>
       <p class="hint" id="startMsg"></p>
     </div>
     <div class="transport glass" id="transport" hidden>
@@ -252,7 +260,28 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
 
   <!-- ===== CALIBRATE ===== -->
   <div class="pane" id="pane-cal">
-    <div class="seg sm" data-bind="rig.method" role="group" aria-label="Calibration method"><button type="button" data-v="guided">Wall + block</button><button type="button" data-v="board">Printed sheet</button><button type="button" data-v="manual">Numbers</button></div>
+    <div data-show="rig.method=creality">
+      <h3>Calibrate on the Creality board</h3>
+      <p class="need">Lay the board flat, hold the phone above it and follow the guide. The 15 views are taken automatically.</p>
+      <div class="field"><label for="cbW">Top row, first to last ring (mm)<small>Centre to centre: measure it once</small></label><input id="cbW" type="number" inputmode="decimal" step="0.1" data-bind="rig.cbW"></div>
+      <div class="coach" id="coachC"></div>
+      <div class="cbGrid" id="cbGrid"></div>
+      <p class="res" id="cbRes"></p>
+      <div class="score" id="cbScore" hidden><span>Calibration score</span><b id="cbScoreV">–</b><span id="cbScoreT"></span></div>
+      <button class="btn primary wide" type="button" id="btnGoScan3" hidden>Start scanning</button>
+      <div class="row"><button class="btn" type="button" id="btnCbReset">Start over</button><button class="btn" type="button" id="btnCbCap">Capture this view</button></div>
+      <label class="check"><input type="checkbox" data-bind="rig.cbAuto"> Capture automatically</label>
+      <div class="pic" data-pic="cboard"></div>
+      <ol class="how">
+        <li>Fix the laser to the phone so it cannot move, and switch it on. Keep the phone torch off.</li>
+        <li>Lay the board on a table, rings up. Keep the red line on the white part of the board, off the four big rings.</li>
+        <li>Hold the phone flat above the board and lift it slowly from low to high. The bar on the right of the picture fills as views are taken.</li>
+        <li>Repeat with the phone tilted left, right, forward and back, about 25&deg;. The round guide on the left shows the tilt.</li>
+      </ol>
+      <p class="hint">The ring distance sets the size of every scan. Easy way to measure it: from the left edge of the first ring to the left edge of the last ring in the top row.</p>
+      <div class="live"><span>Distance now</span><b id="liveZc">–</b></div>
+      <table class="kv" id="cbTable"></table>
+    </div>
 
     <div data-show="rig.method=guided">
       <div class="demoRow"><span class="need">New to this? Practise on a virtual rig first.</span><button class="btn sm" type="button" id="btnDemo2">Try demo</button></div>
@@ -370,13 +399,15 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       <div class="live"><span>Live distance at centre</span><b id="liveZm">–</b></div>
       <table class="kv" id="manTable"></table>
     </div>
+    <details id="otherCal"><summary>Other calibration methods</summary>
+      <p class="hint">Without a Creality board: a printed dot sheet, a wall and a block, or typed-in numbers.</p>
+      <div class="seg sm" data-bind="rig.method" role="group" aria-label="Calibration method"><button type="button" data-v="creality">Creality board</button><button type="button" data-v="board">Printed sheet</button><button type="button" data-v="guided">Wall + block</button><button type="button" data-v="manual">Numbers</button></div>
+    </details>
   </div>
 
   <!-- ===== SCAN ===== -->
   <div class="pane" id="pane-scan" hidden>
     <div class="srcRow"><span id="srcInfo">No source</span><button class="btn sm" type="button" id="btnCam2">Camera</button><label class="btn sm">File<input type="file" id="fileIn2" accept="video/*,image/*" multiple hidden></label></div>
-    <div class="seg" data-bind="scan.mode" role="group" aria-label="Scan mode"><button type="button" data-v="turntable">Turntable</button><button type="button" data-v="linear">Linear</button><button type="button" data-v="freehand">Freehand</button><button type="button" data-v="profile">Profile</button></div>
-
     <div data-show="scan.mode=turntable|linear">
       <div class="field"><label>Motion</label><div class="seg sm" data-bind="scan.motion"><button type="button" data-v="cont">Continuous</button><button type="button" data-v="step">Step</button></div></div>
     </div>
@@ -413,17 +444,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
     </div>
 
     <div data-show="scan.mode=freehand">
-      <div class="pic" data-pic="free"></div>
-      <h3>Freehand with reflective markers</h3>
-      <p class="need">Works like a Creality scanner in marker mode: the shiny markers tell the app where the phone is, so you can walk around the object. Calibrate with the printed sheet first and keep the laser locked to the phone.</p>
-      <ol class="how">
-        <li>Stick the markers in a random pattern (never a grid), 20 to 50&nbsp;mm apart, on the table around the object and on large flat faces of the object.</li>
-        <li>Lay the printed sheet flat on the table beside the object. It sets the true scale and the floor (height&nbsp;0).</li>
-        <li>Switch the torch on so the markers shine white.</li>
-        <li>Tap <b>Start freehand scan</b> with the whole sheet in view. Move the phone slowly sideways until the markers are mapped, then sweep the red line over the object and walk around it. Keep 6 or more markers in view and move slowly, about 5&nbsp;cm a second.</li>
-      </ol>
-      <div class="field"><label for="mkD">Marker size (mm)<small>Diameter of the shiny dot</small></label><input id="mkD" type="number" inputmode="decimal" step="0.5" min="2" max="20" data-bind="scan.mk"></div>
-      <label class="check"><input type="checkbox" data-bind="scan.torch"> Torch on</label>
+      <h3>Handheld scan with markers</h3>
       <div class="coach" id="coachF"></div>
     </div>
 
@@ -440,6 +461,19 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       </div>
       <div class="row" id="photosRow" hidden><label class="btn">Process photos as steps<input type="file" id="photosIn" accept="image/*" multiple hidden></label></div>
       <p class="res" id="scanRes"></p>
+    </div>
+    <div data-show="scan.mode=freehand">
+      <div class="pic" data-pic="free"></div>
+      <p class="need">Works like the laser mode of a Creality Raptor: the shiny markers tell the app where the phone is, so you can walk around the object. The laser must stay fixed to the phone, as it was when you calibrated.</p>
+      <ol class="how">
+        <li>Stick the markers in a random pattern (never a grid), 20 to 50&nbsp;mm apart, on the table around the object and on its large flat faces.</li>
+        <li>Aim at a <b>flat area with 8 or more markers</b>, with the red line on that surface, and tap <b>Start scan</b>.</li>
+        <li>Slide the phone slowly sideways, about a hand&rsquo;s width, until it says <b>Tracking</b>.</li>
+        <li>Sweep the red line over the object and walk around it. Keep 6 or more markers in view and move about 5&nbsp;cm a second. Green shows what is already scanned.</li>
+      </ol>
+      <p class="hint">No flat area with markers? Lay the calibration board beside the object and start with the whole board in view.</p>
+      <label class="check"><input type="checkbox" data-bind="scan.torch"> Torch on (makes the markers shine)</label>
+      <div class="field"><label for="mkD">Marker size (mm)<small>Diameter of the shiny dot</small></label><input id="mkD" type="number" inputmode="decimal" step="0.5" min="2" max="20" data-bind="scan.mk"></div>
     </div>
 
     <div data-show="scan.mode=profile">
@@ -468,6 +502,10 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       <div class="field"><label for="camSel">Camera</label><select id="camSel"><option value="">Rear (default)</option></select></div>
       <div class="field"><label>Resolution<small>Recalibrate after changing</small></label><div class="seg sm" data-bind="det.res"><button type="button" data-v="640">480p</button><button type="button" data-v="1280">720p</button><button type="button" data-v="1920">1080p</button></div></div>
       <div id="camCtl"><p class="hint">Start the camera to see its controls.</p></div>
+    </details>
+    <details id="otherScan"><summary>Other scan modes</summary>
+      <p class="hint">With the phone fixed on a stand: a turntable, a straight slide, or a single cross-section.</p>
+      <div class="seg sm" data-bind="scan.mode" role="group" aria-label="Scan mode"><button type="button" data-v="freehand">Handheld</button><button type="button" data-v="turntable">Turntable</button><button type="button" data-v="linear">Linear</button><button type="button" data-v="profile">Profile</button></div>
     </details>
   </div>
 
@@ -583,13 +621,9 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
 <text x="58" y="66" text-anchor="middle">phone + laser</text>
 <text x="217" y="210" text-anchor="middle">print at 100 %</text>
 </svg></template>
-<template id="pic-free"><svg viewBox="0 0 320 204" role="img" aria-label="A phone with the laser is moved by hand around an object on a table. Reflective marker dots are stuck on the table around the object and on top of it. The printed sheet lies flat beside the object.">
+<template id="pic-free"><svg viewBox="0 0 320 204" role="img" aria-label="A phone with the laser is moved by hand around an object on a table. Reflective marker dots are stuck on the table around the object and on top of it.">
 <polygon points="12,190 308,190 274,96 46,96" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-width="1.4"/>
-<polygon points="30,182 104,182 110,142 54,142" fill="#fafaf7" stroke="currentColor" stroke-width="1.2"/>
-<g fill="#16181a"><circle cx="46.5" cy="176" r="2.2"/><circle cx="57" cy="176" r="1.3"/><circle cx="67.5" cy="176" r="1.3"/><circle cx="80" cy="176" r="1.3"/><circle cx="90" cy="176" r="1.3"/><circle cx="99.5" cy="176" r="1.3"/>
-<circle cx="50" cy="166" r="1.3"/><circle cx="60" cy="166" r="1.3"/><circle cx="70" cy="166" r="1.3"/><circle cx="81" cy="166" r="1.3"/><circle cx="91" cy="166" r="1.3"/><circle cx="100.5" cy="166" r="1.3"/>
-<circle cx="53" cy="157" r="1.2"/><circle cx="62.5" cy="157" r="1.2"/><circle cx="72" cy="157" r="1.2"/><circle cx="82" cy="157" r="1.2"/><circle cx="91.5" cy="157" r="1.2"/><circle cx="101" cy="157" r="1.2"/>
-<circle cx="56" cy="149" r="1.8"/><circle cx="65" cy="149" r="1.1"/><circle cx="74" cy="149" r="1.1"/><circle cx="84" cy="149" r="1.1"/><circle cx="93" cy="149" r="1.1"/><circle cx="102" cy="149" r="1.8"/></g>
+<g fill="#16181a"><circle cx="62" cy="168" r="3.8"/><circle cx="96" cy="150" r="3.5"/><circle cx="84" cy="182" r="3.9"/></g><g fill="#fff"><circle cx="62" cy="168" r="2"/><circle cx="96" cy="150" r="1.8"/><circle cx="84" cy="182" r="2"/></g>
 <path d="M180 128v34a24 7 0 0 0 48 0v-34" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.6"/>
 <ellipse cx="204" cy="128" rx="24" ry="7" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="1.6"/>
 <g fill="#16181a"><circle cx="140" cy="118" r="3.4"/><circle cx="248" cy="110" r="3.4"/><circle cx="266" cy="150" r="3.6"/><circle cx="148" cy="172" r="3.8"/><circle cx="236" cy="178" r="3.8"/><circle cx="128" cy="146" r="3.6"/><circle cx="286" cy="176" r="3.8"/><circle cx="92" cy="116" r="3.3"/><circle cx="178" cy="104" r="3.2"/><circle cx="216" cy="102" r="3.2"/><circle cx="196" cy="128" r="2.8"/><circle cx="160" cy="138" r="3.6"/></g>
@@ -601,10 +635,10 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
 <g transform="rotate(32 266 44)"><rect x="257" y="14" width="18" height="58" rx="4" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.6"/><rect x="261" y="56" width="10" height="8" rx="1.5" fill="#ff4a1c"/></g>
 <text x="238" y="20" text-anchor="end">phone + laser</text>
 <text x="238" y="35" text-anchor="end">in your hand</text>
-<text x="70" y="200" text-anchor="middle">sheet, lying flat</text>
 <text x="118" y="104" text-anchor="middle">markers</text>
 <text x="204" y="94" text-anchor="middle">walk around</text>
 </svg></template>
+<template id="pic-cboard"><svg viewBox="0 0 320 178" role="img" aria-label="The Creality calibration board lies flat on a table. The phone with the laser is held above it and moved from low to high. The red laser line runs across the board."><polygon points="98,96 222,96 254,158 66,158" fill="#fafaf7" stroke="currentColor" stroke-width="1.6"/><g fill="#b9bdc4" stroke="#16181a" stroke-width="1.5"><ellipse cx="107.0" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="128.2" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="149.4" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="170.6" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="191.8" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="213.0" cy="101.2" rx="2.0" ry="1.0"/><ellipse cx="103.4" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="126.0" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="148.7" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="171.3" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="194.0" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="216.6" cy="109.8" rx="2.2" ry="1.1"/><ellipse cx="99.7" cy="118.4" rx="2.3" ry="1.1"/><ellipse cx="123.8" cy="118.4" rx="2.3" ry="1.1"/><ellipse cx="147.9" cy="118.4" rx="4.0" ry="1.9"/><ellipse cx="172.1" cy="118.4" rx="2.3" ry="1.1"/><ellipse cx="196.2" cy="118.4" rx="2.3" ry="1.1"/><ellipse cx="220.3" cy="118.4" rx="2.3" ry="1.1"/><ellipse cx="96.1" cy="127.0" rx="2.5" ry="1.2"/><ellipse cx="121.6" cy="127.0" rx="2.5" ry="1.2"/><ellipse cx="147.2" cy="127.0" rx="2.5" ry="1.2"/><ellipse cx="172.8" cy="127.0" rx="4.3" ry="2.0"/><ellipse cx="198.4" cy="127.0" rx="2.5" ry="1.2"/><ellipse cx="223.9" cy="127.0" rx="2.5" ry="1.2"/><ellipse cx="92.4" cy="135.6" rx="2.7" ry="1.3"/><ellipse cx="119.5" cy="135.6" rx="2.7" ry="1.3"/><ellipse cx="146.5" cy="135.6" rx="4.5" ry="2.2"/><ellipse cx="173.5" cy="135.6" rx="4.5" ry="2.2"/><ellipse cx="200.5" cy="135.6" rx="2.7" ry="1.3"/><ellipse cx="227.6" cy="135.6" rx="2.7" ry="1.3"/><ellipse cx="88.8" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="117.3" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="145.8" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="174.2" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="202.7" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="231.2" cy="144.2" rx="2.8" ry="1.4"/><ellipse cx="85.1" cy="152.8" rx="3.0" ry="1.4"/><ellipse cx="115.1" cy="152.8" rx="3.0" ry="1.4"/><ellipse cx="145.0" cy="152.8" rx="3.0" ry="1.4"/><ellipse cx="175.0" cy="152.8" rx="3.0" ry="1.4"/><ellipse cx="204.9" cy="152.8" rx="3.0" ry="1.4"/><ellipse cx="234.9" cy="152.8" rx="3.0" ry="1.4"/></g><polygon points="160,62 171,97 177,157" fill="#ff4a1c" fill-opacity=".13"/><path d="M171 97 177 157" stroke="#ff4a1c" stroke-width="2.6"/><rect x="140" y="14" width="40" height="50" rx="6" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.6"/><circle cx="151" cy="26" r="4.5" fill="currentColor"/><rect x="155" y="50" width="12" height="9" rx="2" fill="#ff4a1c"/><path d="M206 62V18M199 26l7-9 7 9M199 54l7 9 7-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="222" y="30">high</text><text x="222" y="60">low</text><text x="128" y="42" text-anchor="end">phone + laser</text><text x="160" y="174" text-anchor="middle">board flat on the table, rings up</text></svg></template>
 <template id="pic-done"><svg viewBox="0 0 320 126" role="img" aria-label="A green tick next to a phone that reads the wall distance in millimetres.">
 <circle cx="104" cy="63" r="44" fill="#2fbf86" fill-opacity=".14" stroke="#2fbf86" stroke-width="3"/><path d="M83 64l14 14 28-29" fill="none" stroke="#2fbf86" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="178" y="8" width="70" height="110" rx="13" fill="#0e1114" stroke="currentColor" stroke-width="2"/><rect x="185" y="17" width="56" height="92" rx="7" fill="#262c31"/>
@@ -628,13 +662,15 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.
 
 const DEF={
   det:{orient:'auto',k:0.8,thr:60,maxW:40,step:2,crop0:0,crop1:100,zMin:60,zMax:2000,jump:6,proc:1280,res:'1280'},
-  rig:{method:'guided',side:1,b:100,Z0:370,ez:0,nAvg:15,T:30,Tback:false,ruler:100,fov:41,feq:26,scale:'block',ab:170},
+  v:2,
+  rig:{method:'creality',side:1,b:100,Z0:370,ez:0,nAvg:15,T:30,Tback:false,ruler:100,fov:41,feq:26,scale:'block',ab:170,cbW:175,cbAuto:true},
   man:{orient:'v',side:1,b:100,theta:15.12,Zc:370,ez:0,fov:41},
-  scan:{mode:'turntable',motion:'cont',trev:20,degStep:2,nStep:5,rot:1,stop360:true,minDeg:0.5,speed:5,mmStep:1,lin:1,minMM:0.25,axisZ:null,axisX:0,axisY:0,axisDir:null,pitch:0,pinD:6,profAvg:10,rate:0.5,mk:6,torch:false},
+  scan:{mode:'turntable',motion:'cont',trev:20,degStep:2,nStep:5,rot:1,stop360:true,minDeg:0.5,speed:5,mmStep:1,lin:1,minMM:0.25,axisZ:null,axisX:0,axisY:0,axisDir:null,pitch:0,pinD:6,profAvg:10,rate:0.5,mk:6,torch:true},
   model:{view:'points',psize:2,colorH:true,cutLo:0,cutHi:0,rMax:150,outl:0,smooth:0,trim:true,detail:'m',drop0:true,noTable:true,fhCrop:true}
 };
 function merge(d,s){const o={};for(const k in d){const dv=d[k],sv=s?s[k]:undefined;o[k]=(dv&&typeof dv==='object'&&!Array.isArray(dv))?merge(dv,sv||{}):(sv!==undefined?sv:dv);}return o;}
-const ST=merge(DEF,store.get('sf.settings',{}));
+const RAW0=store.get('sf.settings',{}),ST=merge(DEF,RAW0);
+if(RAW0.v!==2){ST.v=2;ST.rig.method='creality';ST.scan.mode='freehand';ST.scan.torch=true;}   // version 2: Creality-style flow is the default
 let saveTimer=0;
 function saveSettings(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>store.set('sf.settings',ST),250);}
 function validCal(c){return c&&Array.isArray(c.n)&&c.n.length===3&&c.n.every(fin)&&fin(c.c)&&fin(c.fRel)&&c.fRel>0&&(c.orient==='v'||c.orient==='h')?c:null;}
@@ -905,6 +941,7 @@ function detOpts(){
   if(SCN.running&&SCN.meta)orient=SCN.meta.orient;
   else if(UI.tab==='cal'&&man)orient=ST.man.orient;
   else if(UI.tab==='cal'&&ST.rig.method==='board'&&BW.poses.length)orient=BW.poses[0].laser.orient;
+  else if(UI.tab==='cal'&&ST.rig.method==='creality'&&CBW.poses.length)orient=CBW.poses[0].laser.orient;
   else if(UI.tab==='cal'&&CW.ref)orient=CW.ref.orient;
   else if(UI.tab==='cal'||!CAL){if(d.orient==='auto'){auto=true;orient=R.autoOrient;}else orient=d.orient;}
   else orient=CAL.orient;
@@ -936,6 +973,7 @@ function processData(data,t){
   if(R.collect){const c=R.collect;if(c.orient==null){c.orient=orient;c.len=R.pos.length;}
     if(orient===c.orient&&R.pos.length===c.len){c.frames.push(R.pos.slice());if(c.frames.length>=c.n){R.collect=null;clearTimeout(c.to);c.frames.orient=c.orient;c.resolve(c.frames);}}}
   if(UI.tab==='cal'&&ST.rig.method==='board')sheetFrame(data);
+  if(UI.tab==='cal'&&ST.rig.method==='creality')cbFrame(data);
   if(SCN.running&&SCN.meta.mode==='freehand')freehandFrame(data,t);
   else if(SCN.running&&SCN.meta.motion==='cont')scanFrame(t);
   else if(!SCN.running&&UI.tab==='scan'&&ST.scan.mode==='freehand')fhPreview(data);
@@ -993,7 +1031,7 @@ async function startCamera(deviceId){
   await waitDims(vid,'loadedmetadata');
   R.src='camera';setFrameSize(vid.videoWidth,vid.videoHeight);
   $('startPane').hidden=true;msg.textContent='';
-  startLoop();listCameras();buildCamControls();setView('cam');if(ST.scan.torch)setTorch(true);
+  startLoop();listCameras();buildCamControls();setView('cam');R.torchOn=false;syncTorch(true);
   if(R.track)R.track.addEventListener('ended',()=>{if(R.src==='camera'){toast('Camera stopped',true);updateSrcInfo();}});
 }
 async function openFiles(fl){
@@ -1102,17 +1140,21 @@ function drawOverlay(){
     {const a=applyH(Hm,105,10),b=applyH(Hm,105,287);g.strokeStyle='rgba(90,200,255,.95)';g.lineWidth=1.5;g.setLineDash([7,5]);g.beginPath();g.moveTo(X(a[0]),Y(a[1]));g.lineTo(X(b[0]),Y(b[1]));g.stroke();g.setLineDash([]);}
     g.strokeStyle=sh.ok?'#3ee6a1':'#ffc23d';g.lineWidth=1.6;for(const mm of sh.match){g.beginPath();g.arc(X(mm.u),Y(mm.v),mm.big?7:4,0,7);g.stroke();}
     g.fillStyle='#ffc23d';g.font='700 15px Instrument Sans, sans-serif';(sh.big||[]).forEach((b,i)=>g.fillText('ABC'[i],X(b.u)+9,Y(b.v)-9));}
+  if(UI.tab==='cal'&&ST.rig.method==='creality'&&!CW.ruler.on)drawCbGuide(g,z,X,Y);
   // turntable axis
   if(UI.tab==='scan'&&ST.scan.mode==='turntable'&&CAL&&!CW.ruler.on){const ax=axisInfo(CAL,ST.scan);g.strokeStyle='rgba(255,90,200,.85)';g.lineWidth=1.4;g.setLineDash([3,5]);g.beginPath();let first=true;
     for(let t=-250;t<=250;t+=25){const P=V.add(ax.A,V.mul(ax.up,-t));if(P[2]<20)continue;const q=projP(P,CAL,R.W,R.H);if(first){g.moveTo(X(q[0]),Y(q[1]));first=false;}else g.lineTo(X(q[0]),Y(q[1]));}g.stroke();g.setLineDash([]);}
-  // freehand: sheet outline from the tracked pose, markers (green tracked, amber being measured, white new)
+  // handheld: scanned surface (green), board outline, markers (green tracked, amber being measured, white new), distance bar
   if(UI.tab==='scan'&&ST.scan.mode==='freehand'&&!CW.ruler.on){
-    const run=SCN.running&&SCN.meta&&SCN.meta.mode==='freehand',ds=run?FH.dets:FH.pv.dets,mst=run?FH.mstat:null,corn=[[0,0],[210,0],[210,297],[0,297]];
+    const run=SCN.running&&SCN.meta&&SCN.meta.mode==='freehand',ds=run?FH.dets:FH.pv.dets,mst=run?FH.mstat:null,corn=[[CB.x0,CB.y0],[CB.x1,CB.y0],[CB.x1,CB.y1],[CB.x0,CB.y1]];
+    if(run)fhCovDraw(g,X,Y,m.sc);
     g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.3;
-    if(run&&FH.good&&FH.pose){const f=SCN.meta.cal.fRel*R.W,k=FH.sc,qs=corn.map(c=>fhProj(FH.pose,[c[0]*k,c[1]*k,0],f,R.W/2,R.H/2));
+    if(run&&FH.good&&FH.pose&&FH.anchor==='board'){const f=SCN.meta.cal.fRel*R.W,k=cbPitch(),qs=corn.map(c=>fhProj(FH.pose,[c[0]*k,c[1]*k,0],f,R.W/2,R.H/2));
       if(qs.every(q=>q[2]>20)){g.beginPath();qs.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.closePath();g.stroke();}}
     else if(!run&&FH.pv.sh){const Hm=FH.pv.sh.H;g.beginPath();corn.forEach((c,i)=>{const q=applyH(Hm,c[0],c[1]);if(i)g.lineTo(X(q[0]),Y(q[1]));else g.moveTo(X(q[0]),Y(q[1]));});g.closePath();g.stroke();}
-    if(ds){g.lineWidth=2;for(let k=0;k<ds.length;k++){const q=ds[k],s=mst?mst[k]:0;g.strokeStyle=s===2?'#3ee6a1':s===1?'#ffc23d':'rgba(255,255,255,.95)';g.beginPath();g.arc(X(q.u),Y(q.v),Math.max(6,q.r*m.sc+4),0,7);g.stroke();}}
+    if(run&&FH.init){const I=FH.init;g.strokeStyle='#ffc23d';g.lineWidth=2;g.beginPath();for(let k=0;k<I.p.length;k++){if(I.miss[k]>3)continue;g.moveTo(X(I.p0[k][0]),Y(I.p0[k][1]));g.lineTo(X(I.p[k][0]),Y(I.p[k][1]));}g.stroke();}
+    if(ds){g.lineWidth=2;for(let k=0;k<ds.length;k++){const q=ds[k],sv=mst?mst[k]:0;g.strokeStyle=sv===2?'#3ee6a1':sv===1?'#ffc23d':'rgba(255,255,255,.95)';g.beginPath();g.arc(X(q.u),Y(q.v),Math.max(6,q.r*m.sc+4),0,7);g.stroke();}}
+    drawDistBar(g,z);
   }
   // ruler markers
   if(CW.ruler.on){const mk=CW.ruler.m;g.strokeStyle='#ffc23d';g.lineWidth=1.5;g.beginPath();g.moveTo(X(mk[0][0]),Y(mk[0][1]));g.lineTo(X(mk[1][0]),Y(mk[1][1]));g.stroke();
@@ -1136,12 +1178,13 @@ function uiFrame(force){
   const z=centerZ();
   if(CAL&&R.hasCam){$('hudBig').innerHTML=z!=null?fx(z,1)+'<small>mm</small>':'–';const hh=z!=null?CAL.Zref-z:0;$('hudL1').textContent=z!=null?'Height '+(Math.abs(hh)<0.05?'0.0':(hh>0?'+':'')+fx(hh,1))+' mm':'No line in range';}
   else{$('hudBig').innerHTML=R.validN+'<small>pts</small>';$('hudL1').textContent=CAL?'Calibrated for a '+(CAL.orient==='v'?'vertical':'horizontal')+' line':'Not calibrated';}
-  if(UI.tab==='scan'&&ST.scan.mode==='freehand'){const run=SCN.running&&SCN.meta.mode==='freehand';$('hudL1').textContent=run?({seek:'Show the sheet',map:'Mapping markers',track:'Tracking '+FH.inl+' markers',lost:'Tracking lost'})[FH.state]:((FH.pv.dets||[]).length+' markers in view'+(FH.pv.sh?' · sheet found':''));}
+  if(UI.tab==='scan'&&ST.scan.mode==='freehand'){const run=SCN.running&&SCN.meta.mode==='freehand';$('hudL1').textContent=run?({seek:'Find markers',init:'Slide sideways',map:'Mapping markers',track:'Tracking '+FH.inl+' markers',lost:'Tracking lost'})[FH.state]:((FH.pv.dets||[]).length+' markers in view'+(FH.pv.sh?' · board found':''));}
   $('hudL2').textContent=(R.posOrient==='v'?'Vertical':'Horizontal')+' line · '+R.validN+' pts'+(R.src==='camera'?' · '+Math.round(R.fps)+' fps':'');
   const lz=z!=null?fx(z,1)+' mm':'–';$('liveZ').textContent=lz;$('liveZm').textContent=lz;
   if(UI.tab==='cal'&&UI.calStep===2)updateAlignMeters();
   if(UI.tab==='cal'&&UI.calStep===3){const lb=liveBlock();R.blockMask=lb?lb.mask:null;updateBlockCoach(lb);}
   if(UI.tab==='cal'&&ST.rig.method==='board'){updateBoardCoach();$('liveZb').textContent=lz;}
+  if(UI.tab==='cal'&&ST.rig.method==='creality'){updateCbCoach();$('liveZc').textContent=lz;}
   if(UI.tab==='scan'&&ST.scan.mode==='freehand')updateFhCoach();
   if(SCN.running)updateRec();
 }
@@ -1182,7 +1225,7 @@ function updateBlockCoach(lb){
 }
 function updateRec(){
   const m=SCN.meta,el=$('rec');el.hidden=false;let q='';
-  if(m.mode==='freehand'){el.textContent={seek:'Show the sheet',map:'Mapping markers',track:'Tracking',lost:'Tracking lost'}[FH.state]+' · '+FH.map.length+' markers · '+SCN.profiles.length+' profiles';el.classList.toggle('lost',FH.state==='lost'||FH.state==='seek');return;}
+  if(m.mode==='freehand'){el.textContent={seek:'Find markers',init:'Slide sideways',map:'Mapping markers',track:'Tracking',lost:'Tracking lost'}[FH.state]+' · '+FH.map.length+' markers · '+SCN.profiles.length+' profiles';el.classList.toggle('lost',FH.state!=='track'&&FH.state!=='map');return;}
   el.classList.remove('lost');
   if(m.motion==='cont'&&SCN.t0!=null&&SCN.profiles.length){const t=SCN.profiles[SCN.profiles.length-1].t;q=m.mode==='turntable'?fx(t*360/ST.scan.trev,1)+'°':fx(t*ST.scan.speed,1)+' mm';}
   else if(m.motion==='step')q='step '+SCN.k;
@@ -1272,6 +1315,7 @@ function renderCalTable(){
   const c=CAL&&CAL.method==='guided'?CAL:null;$('calTable').innerHTML=calRows(c);
   $('calNotes').textContent=CW.err?CW.err:c?((c.notes||[]).join(' ')+' Check: hold a known distance or block and compare with the live reading.').trim():'Finish steps 2 and 3.';
   $('manTable').innerHTML=CAL&&CAL.method==='manual'?calRows(CAL):'';
+  $('cbTable').innerHTML=CAL&&CAL.method==='creality'?calRows(CAL)+'<tr><td>Ring fit</td><td>'+fx(CAL.rmsRepro,2)+' px</td></tr><tr><td>Laser plane fit</td><td>'+fx(CAL.rmsLaser,2)+' mm</td></tr>':'';
   $('boardTable').innerHTML=CAL&&CAL.method==='board'?calRows(CAL)+'<tr><td>Dot fit</td><td>'+fx(CAL.rmsRepro,2)+' px</td></tr><tr><td>Laser plane fit</td><td>'+fx(CAL.rmsLaser,2)+' mm</td></tr>':'';
 }
 function setRes(id,msg,cls){const el=$(id);el.textContent=msg;el.className='res'+(cls?' '+cls:'');}
@@ -1393,6 +1437,182 @@ function laserAim(sh,pos,orient,step){
   for(let i=0;i<pos.length;i++){const pv=pos[i];if(pv!==pv)continue;const sv=i*step+0.5,q=applyH(Hi,vert?pv+0.5:sv,vert?sv:pv+0.5);if(q[0]>86&&q[0]<124&&q[1]>20&&q[1]<277){S.push(q[1]);P.push(q[0]);}}
   if(S.length<30)return null;const ft=fitLine2(S,P);return{off:ft.a+ft.b*148.5-105,ang:Math.atan(ft.b)/DEG,n:ft.n};
 }
+/* ================= Creality calibration board: 6 x 7 rings, pitch p, four big rings ================= */
+// Board coords in pitch units: ring (c,r) at (c,r), c 0..5 left to right, r 0..6 from the UP mark down, z into the board.
+const CB={Ro:0.1306,Ri:0.0865,RoB:0.23,RiB:0.1694,big:[[2,2],[3,3],[2,4],[3,4]],x0:-0.45,x1:5.45,y0:-0.5,y1:6.5};
+const cbIsBig=(c,r)=>(c===2&&r===2)||(c===3&&r===3)||(c===2&&r===4)||(c===3&&r===4);
+const cbPitch=()=>(+ST.rig.cbW>20?+ST.rig.cbW:175)/5;
+const CBW={poses:[],cells:{},last:0,want:null,fEst:0,prevC:null,prevT:0,slow:0,solveT:0};
+const CB_CLS=['flat','tilted left','tilted right','tilted forward','tilted back'],CB_BAND=['low','middle','high'];
+const RB={N:0};
+function detectRings(data,W,H){
+  const N=W*H,W1=W+1;
+  if(RB.N!==N){RB.N=N;RB.I=new Float32Array(N);RB.S=new Float64Array(W1*(H+1));RB.mask=new Uint8Array(N);RB.dk=new Float32Array(N);RB.lab=new Int32Array(N);}
+  const I=RB.I,S=RB.S,mask=RB.mask,dk=RB.dk,lab=RB.lab;
+  for(let i=0,q=1;i<N;i++,q+=4)I[i]=data[q];                       // green: the red laser barely shows
+  for(let y=0;y<H;y++){let row=0;const o=(y+1)*W1,pr=y*W1,iy=y*W;for(let x=0;x<W;x++){row+=I[iy+x];S[o+x+1]=S[pr+x+1]+row;}}
+  const rw=Math.max(8,Math.round(Math.min(W,H)/14));mask.fill(0);lab.fill(0);
+  const par=[0],find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;};
+  for(let y=0;y<H;y++){const y0=Math.max(0,y-rw),y1=Math.min(H,y+rw+1),iy=y*W,r0=y0*W1,r1=y1*W1;
+    for(let x=0;x<W;x++){const i=iy+x,v=I[i];if(v>150)continue;
+      const x0=Math.max(0,x-rw),x1=Math.min(W,x+rw+1),m=(S[r1+x1]-S[r0+x1]-S[r1+x0]+S[r0+x0])/((x1-x0)*(y1-y0));
+      if(!(v<m*0.6&&m-v>30))continue;
+      mask[i]=1;dk[i]=m-v;let l=0;
+      const nb=[x>0?lab[i-1]:0,y>0&&x>0?lab[i-W-1]:0,y>0?lab[i-W]:0,y>0&&x<W-1?lab[i-W+1]:0];
+      for(const b of nb){if(!b)continue;const rb=find(b);if(!l)l=rb;else if(rb!==l){if(rb<l){par[l]=rb;l=rb;}else par[rb]=l;}}
+      if(!l){l=par.length;par.push(l);}lab[i]=l;}}
+  const st=new Map();
+  for(let i=0;i<N;i++){const l0=lab[i];if(!l0)continue;const l=find(l0);lab[i]=l;const x=i%W,y=(i/W)|0,w=dk[i];let q=st.get(l);
+    if(!q){q={n:0,w:0,sx:0,sy:0,x0:x,x1:x,y0:y,y1:y};st.set(l,q);}q.n++;q.w+=w;q.sx+=w*x;q.sy+=w*y;if(x<q.x0)q.x0=x;if(x>q.x1)q.x1=x;if(y<q.y0)q.y0=y;if(y>q.y1)q.y1=y;}
+  // a ring: a closed dark loop, bright in the middle and bright outside all round
+  const rings=[];
+  for(const[l,q]of st){const bw=q.x1-q.x0+1,bh=q.y1-q.y0+1;
+    if(q.n<20||q.n>N/40||bw<7||bh<7||Math.max(bw,bh)>3.2*Math.min(bw,bh)||q.x0<2||q.y0<2||q.x1>W-3||q.y1>H-3)continue;
+    // this blob's own white level (a frame just outside it) and black level; the ring is what is nearly black.
+    // The disc inside the ring may be anything from mid grey to glaring white, so it must not matter.
+    const fx0=Math.max(0,q.x0-3),fx1=Math.min(W-1,q.x1+3),fy0=Math.max(0,q.y0-3),fy1=Math.min(H-1,q.y1+3),fr=[];
+    for(let x=fx0;x<=fx1;x+=2)fr.push(I[fy0*W+x],I[fy1*W+x]);for(let y=fy0;y<=fy1;y+=2)fr.push(I[y*W+fx0],I[y*W+fx1]);
+    const B=median(fr);let D=255;for(let y=q.y0;y<=q.y1;y++)for(let x=q.x0;x<=q.x1;x++){const v=I[y*W+x];if(v<D)D=v;}
+    if(!(B-D>40))continue;const thr=D+0.35*(B-D),dark=(x,y)=>x>=q.x0&&x<=q.x1&&y>=q.y0&&y<=q.y1&&I[y*W+x]<thr;
+    let n2=0,mx=0,my=0;for(let y=q.y0;y<=q.y1;y++)for(let x=q.x0;x<=q.x1;x++)if(I[y*W+x]<thr){n2++;mx+=x;my+=y;}
+    if(n2<16)continue;const cu=mx/n2,cv=my/n2;if(dark(Math.round(cu),Math.round(cv)))continue;      // solid, not a ring
+    let good=true,rmin=1e9,rmax=0;const maxR=Math.max(bw,bh);
+    for(let a=0;a<12&&good;a++){const dx=Math.cos(a*Math.PI/6),dy=Math.sin(a*Math.PI/6);let hit=0,out=0;
+      for(let t=1;t<=maxR;t+=0.5){const on=dark(Math.round(cu+dx*t),Math.round(cv+dy*t));if(!hit){if(on)hit=t;}else if(!on){out=t;break;}}
+      if(!hit||!out){good=false;break;}
+      const tb=out+Math.max(1.5,0.6*(out-hit)),xb=Math.round(cu+dx*tb),yb=Math.round(cv+dy*tb);
+      if(xb<0||yb<0||xb>=W||yb>=H||I[yb*W+xb]<thr){good=false;break;}
+      if(hit<rmin)rmin=hit;if(hit>rmax)rmax=hit;}
+    if(!good||rmax>3*rmin+2)continue;
+    let sw=0,sx=0,sy=0;const k=1/(B-D);
+    for(let y=q.y0-1;y<=q.y1+1;y++)for(let x=q.x0-1;x<=q.x1+1;x++){
+      if(!(dark(x,y)||dark(x-1,y)||dark(x+1,y)||dark(x,y-1)||dark(x,y+1)||dark(x-1,y-1)||dark(x+1,y-1)||dark(x-1,y+1)||dark(x+1,y+1)))continue;
+      const w=clamp((B-I[y*W+x])*k,0,1);sw+=w;sx+=w*x;sy+=w*y;}
+    rings.push({u:sx/sw+0.5,v:sy/sw+0.5,a:n2,rp:Math.sqrt(bw*bh)/2});}
+  if(rings.length<12)return{ok:false,msg:'Board not found. Keep the whole board in view and evenly lit.',n:rings.length};
+  for(const b of rings){const d=[];for(const o of rings)if(o!==b)d.push([(o.u-b.u)**2+(o.v-b.v)**2,o.a]);d.sort((p,q)=>p[0]-q[0]);b.ratio=b.a/median(d.slice(0,8).map(x=>x[1]));}
+  const cand=rings.filter(b=>b.ratio>1.6).sort((p,q)=>q.ratio-p.ratio).slice(0,6);
+  if(cand.length<4)return{ok:false,msg:'The four big rings must be in view. Keep the red line off them.',n:rings.length};
+  const tryH=(Hq,tol)=>{const mt=[],used=new Set();
+    for(let r=0;r<7;r++)for(let c=0;c<6;c++){const p=applyH(Hq,c,r),p2=applyH(Hq,c+1,r),p3=applyH(Hq,c,r+1),sp=Math.min(Math.hypot(p2[0]-p[0],p2[1]-p[1]),Math.hypot(p3[0]-p[0],p3[1]-p[1]));
+      if(!(sp>3&&sp<W))continue;let bi=-1,bd=1e9;for(let k=0;k<rings.length;k++){const e=Math.hypot(rings[k].u-p[0],rings[k].v-p[1]);if(e<bd){bd=e;bi=k;}}
+      if(bi>=0&&bd<tol*sp&&!used.has(bi)){used.add(bi);mt.push({x:c,y:r,u:rings[bi].u,v:rings[bi].v,big:cbIsBig(c,r),rp:rings[bi].rp});}}
+    return mt;};
+  // which big ring is which: try the orderings; the pattern has no symmetry, and a mirror image is ruled out by handedness
+  const MB=CB.big,dd=(p,q)=>Math.hypot(p.u-q.u,p.v-q.v),perms=[];
+  const pm=(a,k)=>{if(k===4){perms.push(a.slice());return;}for(let i=k;i<4;i++){[a[k],a[i]]=[a[i],a[k]];pm(a,k+1);[a[k],a[i]]=[a[i],a[k]];}};pm([0,1,2,3],0);
+  let match=[],Hm=null;const nc=cand.length;
+  outer:for(let i=0;i<nc;i++)for(let j=i+1;j<nc;j++)for(let k=j+1;k<nc;k++)for(let l2=k+1;l2<nc;l2++){const set=[cand[i],cand[j],cand[k],cand[l2]];
+    for(const pr of perms){const P=pr.map(t=>set[t]);
+      if((P[1].u-P[0].u)*(P[2].v-P[0].v)-(P[1].v-P[0].v)*(P[2].u-P[0].u)<=0)continue;
+      const d13=dd(P[0],P[2]);if(d13<1.25*dd(P[1],P[3])||d13<1.25*dd(P[2],P[3]))continue;
+      const Hq=homography(MB,P.map(b=>[b.u,b.v])),mt=tryH(Hq,0.3);
+      if(mt.length>match.length){match=mt;Hm=Hq;if(mt.length>=30)break outer;}}}
+  if(match.length<14)return{ok:false,msg:'Rings found, but they do not line up as the board. Keep it flat and fully in view.',n:rings.length};
+  for(let it=0;it<3;it++){Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));const mt=tryH(Hm,0.25);if(mt.length<match.length)break;match=mt;}
+  Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));
+  const res=match.map(m=>{const q=applyH(Hm,m.x,m.y);return Math.hypot(q[0]-m.u,q[1]-m.v);}),mr=median(res);
+  match=match.filter((m,i)=>res[i]<Math.max(1.2,4*mr));Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));
+  const ok=match.length>=20&&match.filter(m=>m.big).length===4;
+  return{ok,msg:ok?'':'Only '+match.length+' of 42 rings found. Light the board evenly and keep the red line off the big rings.',match,H:Hm,n:rings.length};
+}
+function cbOnPlate(x,y){   // on the white plate, clear of rings and of the corner brackets
+  if(x<-0.2||x>5.2||y<-0.2||y>6.2)return false;const c=clamp(Math.round(x),0,5),r=clamp(Math.round(y),0,6);return Math.hypot(x-c,y-r)>(cbIsBig(c,r)?CB.RoB:CB.Ro)+0.05;}
+function laserOnBoard(det,pos,orient,step){
+  if(!det||!det.ok||!pos)return 0;const Hi=m3inv(det.H),vert=orient==='v';let n=0;
+  for(let i=0;i<pos.length;i++){const pv=pos[i];if(pv!==pv)continue;const sv=i*step+0.5,q=applyH(Hi,vert?pv+0.5:sv,vert?sv:pv+0.5);if(cbOnPlate(q[0],q[1]))n++;}
+  return n;
+}
+function cbInfo(det){
+  const W=R.W,H=R.H,p=cbPitch(),f=CBW.fEst||(CAL&&CAL.method==='creality'&&CAL.W===W?CAL.fRel*W:1.3*Math.min(W,H));
+  const ps=poseFromH(m3mul(det.H,[1/p,0,0,0,1/p,0,0,0,1]),f,W/2,H/2),Rm=ps.R,tilt=Math.acos(clamp(Rm[8],-1,1))/DEG,lx=-Rm[2],ly=-Rm[5];
+  const cz=Rm[6]*2.5*p+Rm[7]*3*p+ps.t[2],frac=5*p*f/(cz*Math.min(W,H)),ax=Math.abs(lx),ay=Math.abs(ly);
+  let cls=-1;if(tilt<9)cls=0;else if(tilt>=15&&tilt<=42&&Math.min(ax,ay)<0.6*Math.max(ax,ay))cls=ax>ay?(lx<0?1:2):(ly<0?3:4);
+  const band=frac>0.82?-1:frac>=0.62?0:frac>=0.48?1:frac>=0.35?2:-1;
+  return{tilt,lx,ly,cls,band,frac,cz,corners:[[0,0],[5,0],[5,6],[0,6]].map(c=>applyH(det.H,c[0],c[1]))};
+}
+function cbFrame(data){
+  const now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
+  if(!CBW.want&&!still&&now-CBW.last<110)return;CBW.last=now;
+  const o=detOpts(),det=detectRings(data,R.W,R.H);R.cb=det;
+  if(det.ok){det.onLaser=laserOnBoard(det,R.pos,R.posOrient,o.step);det.info=cbInfo(det);
+    const c=det.info.corners,pc=CBW.prevC;let mv=1e9;if(pc&&now-CBW.prevT<450){mv=0;for(let k=0;k<4;k++)mv=Math.max(mv,Math.hypot(c[k][0]-pc[k][0],c[k][1]-pc[k][1]));mv/=Math.max(0.03,(now-CBW.prevT)/1000);}
+    CBW.slow=mv<0.14*Math.min(R.W,R.H)?CBW.slow+1:0;CBW.prevC=c;CBW.prevT=now;      // slower than 14 % of the picture per second: no blur
+  }else{CBW.prevC=null;CBW.slow=0;}
+  if(CBW.want){const w=CBW.want;CBW.want=null;
+    if(!det.ok)return w.reject(new Error(det.msg));
+    if(det.onLaser<40)return w.reject(new Error('The red line is not on the white part of the board.'));
+    return w.resolve(cbCapture(det,o.step));}
+  const inf=det.ok?det.info:null;
+  if(inf&&ST.rig.cbAuto&&liveSrc()&&det.onLaser>=40&&inf.cls>=0&&inf.band>=0&&!CBW.cells[inf.cls*3+inf.band]&&CBW.slow>=2)cbCapture(det,o.step);
+}
+function cbCapture(det,step){
+  if(CBW.poses.length&&(CBW.poses[0].W!==R.W||CBW.poses[0].H!==R.H)){CBW.poses=[];CBW.cells={};toast('Frame size changed: earlier views cleared',true);}
+  if(CBW.poses.length&&CBW.poses[0].laser.orient!==R.posOrient){toast('The laser line changed direction: keep the laser as in the first view',true);return null;}
+  const inf=det.info,cell=inf.cls>=0&&inf.band>=0?inf.cls*3+inf.band:-1;
+  const vert=R.posOrient==='v',lp=R.pos,clear=m=>{const s0=vert?m.v:m.u,p0=vert?m.u:m.v,rr=m.rp+3;for(let i=Math.max(0,Math.floor((s0-rr)/step));i<=Math.min(lp.length-1,Math.ceil((s0+rr)/step));i++){const a=lp[i];if(a===a&&Math.abs(a+0.5-p0)<rr)return false;}return true;};
+  const pose={match:det.match.filter(clear).map(m=>({x:m.x,y:m.y,u:m.u,v:m.v})),laser:{orient:R.posOrient,step,pos:R.pos.slice()},W:R.W,H:R.H,n:det.match.length,onLaser:det.onLaser,cls:inf.cls,cell};
+  CBW.poses.push(pose);if(cell>=0)CBW.cells[cell]=true;CBW.slow=0;
+  try{if(navigator.vibrate)navigator.vibrate(40);}catch(e){}
+  renderCbGrid();clearTimeout(CBW.solveT);CBW.solveT=setTimeout(cbSolveUI,still()?0:60);
+  return pose;
+}
+const still=()=>R.src==='image'||(R.src==='video'&&vid.paused);
+function cbSolveUI(){
+  const P=CBW.poses,nCell=Object.keys(CBW.cells).length;$('cbScore').hidden=true;
+  if(P.length<4||new Set(P.map(q=>q.cls)).size<2){setRes('cbRes',P.length?P.length+' view'+(P.length>1?'s':'')+' captured. Keep going: the tilted views are needed too.':'','');$('btnGoScan3').hidden=true;return;}
+  try{const cal=solvePlanar(P,P[0].W,P[0].H,cbPitch(),{method:'creality',src:'Creality board',accept:cbOnPlate,ring:m=>cbIsBig(m.x,m.y)?[CB.RoB,CB.RiB]:[CB.Ro,CB.Ri],
+      few:'Capture at least 4 views.',spread:'Keep going: the laser has only been seen at one distance so far. Capture low and high views.'});
+    CBW.fEst=cal.fRel*cal.W;applyCal(cal);renderCalTable();
+    const all=nCell>=15,good=cal.score>=90;
+    setRes('cbRes',(all?'All 15 views captured.':P.length+' views so far.')+' Ring fit '+fx(cal.rmsRepro,2)+' px, laser fit '+fx(cal.rmsLaser,2)+' mm.',good?'ok':'warn');
+    if(all||P.length>=8){$('cbScore').hidden=false;$('cbScore').className='score'+(good?'':' warn');$('cbScoreV').textContent=fx(cal.score,0);$('cbScoreT').textContent=good?(all?'Good: 90 or more':'so far'):'below 90: start over, hold steadier';}
+    $('btnGoScan3').hidden=!(all||(P.length>=8&&good));
+  }catch(e){setRes('cbRes',e.message,'warn');}
+}
+function renderCbGrid(){
+  const inf=R.cb&&R.cb.ok?R.cb.info:null;let h='<span></span><b>low</b><b>middle</b><b>high</b>';
+  ['Flat','Tilted left','Tilted right','Tilted forward','Tilted back'].forEach((nm,k)=>{h+='<span'+(inf&&inf.cls===k?' class="now"':'')+'>'+nm+'</span>';for(let b=0;b<3;b++)h+='<i'+(CBW.cells[k*3+b]?' class="done"':'')+'></i>';});
+  const el=$('cbGrid');if(el.dataset.k!==h){el.dataset.k=h;el.innerHTML=h;}
+}
+function updateCbCoach(){
+  renderCbGrid();const det=R.cb,nCell=Object.keys(CBW.cells).length;
+  if(!R.W)return coach('coachC','info','Start the camera. Inside the Claude app the camera is blocked: open photos of the board instead.','');
+  if(!det)return coach('coachC','info','Looking for the board…','');
+  if(!det.ok)return coach('coachC','warn',det.msg,'warn');
+  if(det.onLaser<40)return coach('coachC','info','Board found ('+det.match.length+' rings). Switch the laser on and keep the red line on the white part of the board.','');
+  if(!liveSrc()||!ST.rig.cbAuto)return coach('coachC','check','Board and laser found. Tap <b>Capture this view</b>'+(CBW.poses.length?' ('+CBW.poses.length+' so far).':'.'),'ok');
+  if(nCell>=15)return coach('coachC','check','All 15 views captured.','ok');
+  const inf=det.info;let nx=0;while(CBW.cells[nx])nx++;const want='<b>'+CB_CLS[(nx/3)|0]+'</b>, <b>'+CB_BAND[nx%3]+'</b>';
+  if(inf.band<0)return coach('coachC',inf.frac>0.82?'up':'down',inf.frac>0.82?'Too close: lift the phone.':'Too far: lower the phone.','');
+  if(inf.cls<0)return coach('coachC','info',inf.tilt<15?'Tilt a little more, or hold it flat. Next view: '+want+'.':inf.tilt>42?'Tilted too far: about 25° is right.':'Tilt straight left, right, forward or back, not diagonally.','');
+  if(CBW.cells[inf.cls*3+inf.band])return coach('coachC','check','This view is done. Next: phone '+want+'.','ok');
+  coach('coachC','info',(CBW.slow?'Good… ':'Slower… ')+'capturing phone <b>'+CB_CLS[inf.cls]+'</b>, <b>'+CB_BAND[inf.band]+'</b>.','');
+}
+function drawCbGuide(g,z,X,Y){
+  const det=R.cb;if(!det)return;
+  if(det.match){g.strokeStyle=det.ok?'#3ee6a1':'#ffc23d';g.lineWidth=1.6;for(const m of det.match){g.beginPath();g.arc(X(m.u),Y(m.v),m.big?8:5,0,7);g.stroke();}}
+  if(det.ok){g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.2;g.beginPath();[[CB.x0,CB.y0],[CB.x1,CB.y0],[CB.x1,CB.y1],[CB.x0,CB.y1]].forEach((c,i)=>{const q=applyH(det.H,c[0],c[1]);if(i)g.lineTo(X(q[0]),Y(q[1]));else g.moveTo(X(q[0]),Y(q[1]));});g.closePath();g.stroke();}
+  if(!liveSrc()&&!CBW.poses.length)return;
+  // tilt pad (left) and height bar (right): filled parts are captured views
+  const inf=det.ok?det.info:null,cx0=52,cy0=z.h*0.56,Rp=38,cells=CBW.cells;
+  const zc=k=>{const n=(cells[k*3]?1:0)+(cells[k*3+1]?1:0)+(cells[k*3+2]?1:0);return n===3?'rgba(47,191,134,.92)':n?'rgba(255,194,61,'+(0.35+0.2*n)+')':'rgba(14,17,20,.6)';};
+  g.lineWidth=1.5;g.strokeStyle='rgba(255,255,255,.75)';
+  const sect=(a0,a1,k)=>{g.beginPath();g.arc(cx0,cy0,Rp,a0,a1);g.arc(cx0,cy0,13,a1,a0,true);g.closePath();g.fillStyle=zc(k);g.fill();g.stroke();};
+  sect(Math.PI*0.75,Math.PI*1.25,1);sect(-Math.PI*0.25,Math.PI*0.25,2);sect(Math.PI*1.25,Math.PI*1.75,3);sect(Math.PI*0.25,Math.PI*0.75,4);
+  g.beginPath();g.arc(cx0,cy0,13,0,7);g.fillStyle=zc(0);g.fill();g.stroke();
+  if(inf){const k=Rp/Math.sin(40*DEG);g.beginPath();g.arc(cx0+clamp(inf.lx*k,-Rp,Rp),cy0+clamp(inf.ly*k,-Rp,Rp),5.5,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#16181a';g.stroke();}
+  {let nx=0;while(nx<15&&CBW.cells[nx])nx++;const tx=nx>=15?'all done':['flat','left','right','forward','back'][(nx/3)|0]+' · '+CB_BAND[nx%3];g.font='700 12.5px Instrument Sans, sans-serif';const tw=g.measureText(tx).width+14;
+    g.fillStyle='rgba(14,17,20,.72)';roundRect(g,cx0-tw/2,cy0+Rp+8,tw,20,10);g.fill();g.fillStyle='#fff';g.fillText(tx,cx0-tw/2+7,cy0+Rp+22);}
+  const bx=z.w-30,by=cy0-58,sh=36,cl=inf?inf.cls:-1;
+  for(let b=0;b<3;b++){const y0=by+(2-b)*(sh+4);g.fillStyle=cl>=0&&cells[cl*3+b]?'rgba(47,191,134,.92)':'rgba(14,17,20,.6)';roundRect(g,bx,y0,14,sh,5);g.fill();g.strokeStyle='rgba(255,255,255,.75)';g.stroke();}
+  if(inf){const t=clamp((Math.log(0.82)-Math.log(inf.frac))/(Math.log(0.82)-Math.log(0.35)),-0.08,1.08),y=by+3*sh+8-t*(3*sh+8);g.fillStyle='#fff';g.beginPath();g.moveTo(bx-3,y);g.lineTo(bx-13,y-6);g.lineTo(bx-13,y+6);g.closePath();g.fill();}
+}
+function ringBias(Rm,t,f,cx,cy,X,Y,Ro,Ri){   // centroid of the imaged ring minus the image of its centre (perspective shifts it)
+  const pj=(x,y)=>{const a=Rm[0]*x+Rm[1]*y+t[0],b=Rm[3]*x+Rm[4]*y+t[1],c=Rm[6]*x+Rm[7]*y+t[2];return[f*a/c+cx,f*b/c+cy];};
+  const cen=rad=>{if(!(rad>0))return[0,0,0];let A=0,sx=0,sy=0;const p0=pj(X+rad,Y);let pv=p0;for(let k=1;k<=24;k++){const a=k*Math.PI/12,q=k===24?p0:pj(X+rad*Math.cos(a),Y+rad*Math.sin(a)),cr=pv[0]*q[1]-q[0]*pv[1];A+=cr;sx+=(pv[0]+q[0])*cr;sy+=(pv[1]+q[1])*cr;pv=q;}return[A/2,sx/(3*A),sy/(3*A)];};
+  const o=cen(Ro),i=cen(Ri),c0=pj(X,Y),A=o[0]-i[0];return[(o[0]*o[1]-i[0]*i[1])/A-c0[0],(o[0]*o[2]-i[0]*i[2])/A-c0[1]];
+}
 function sheetFrame(data){
   const now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
   if(!BW.want&&!still&&now-BW.last<220)return;BW.last=now;
@@ -1433,32 +1653,41 @@ function lm(p0,resid,maxIt){
     if(done)break;}
   return{p,r,cost};
 }
-function solveBoard(poses,W,H,ab){
-  if(poses.length<3)throw new Error('Capture at least 3 poses, 6 is better.');
-  const sc=(+ab||170)/170,cx=W/2,cy=H/2,nv=poses.length;
+function solveBoard(poses,W,H,ab){return solvePlanar(poses,W,H,(+ab||170)/170,{method:'board',src:'printed sheet',accept:(x,y)=>x>3&&x<SHEET.w-3&&y>3&&y<SHEET.h-3});}
+function solvePlanar(poses,W,H,sc,opt){
+  // camera focal length + one pose per view from the target's dots (Zhang start, then bundle adjustment); laser plane from the red line on the target
+  if(poses.length<3)throw new Error(opt.few||'Capture at least 3 poses, 6 is better.');
+  const cx=W/2,cy=H/2,nv=poses.length;
   const Hs=poses.map(q=>homography(q.match.map(m=>[m.x*sc,m.y*sc]),q.match.map(m=>[m.u,m.v])));
   let spq=0,spp=0;
   for(const H0 of Hs){const Hc=m3mul([1,0,-cx,0,1,-cy,0,0,1],H0),nr=Math.hypot(...Hc),h=Hc.map(x=>x/nr),p1=h[0]*h[1]+h[3]*h[4],q1=h[6]*h[7],p2=h[0]**2+h[3]**2-h[1]**2-h[4]**2,q2=h[6]**2-h[7]**2;spq+=p1*q1+p2*q2;spp+=p1*p1+p2*p2;}
   let f0=spp>0&&-spq/spp>0?1/Math.sqrt(-spq/spp):NaN;if(!(f0>W*0.3&&f0<W*6))f0=W/2/Math.tan(22*DEG);
   const init=Hs.map(H0=>poseFromH(H0,f0,cx,cy)),R0=init.map(q=>q.R),p0=[f0];init.forEach(q=>p0.push(0,0,0,q.t[0],q.t[1],q.t[2]));
-  const obs=poses.map(q=>q.match.map(m=>[m.x*sc,m.y*sc,m.u,m.v]));
+  let obs=poses.map(q=>q.match.map(m=>[m.x*sc,m.y*sc,m.u,m.v]));
   const pose=(p,k)=>{const o=1+6*k;return{R:m3mul(rotV([p[o],p[o+1],p[o+2]]),R0[k]),t:[p[o+3],p[o+4],p[o+5]]};};
   const resid=p=>{const f=p[0],out=[];for(let k=0;k<nv;k++){const{R,t}=pose(p,k);for(const[X,Y,u,v]of obs[k]){const x=R[0]*X+R[1]*Y+t[0],y=R[3]*X+R[4]*Y+t[1],z=R[6]*X+R[7]*Y+t[2];out.push(f*x/z+cx-u,f*y/z+cy-v);}}return out;};
-  const sol=lm(p0,resid,60),f=sol.p[0],rms=Math.sqrt(sol.cost/(sol.r.length/2));
-  if(!(f>W*0.3&&f<W*6))throw new Error('Could not solve the camera. Add poses tilted 20 to 40 degrees.');
+  let sol=lm(p0,resid,60);
+  if(opt.ring){const f1=sol.p[0];obs=poses.map((q,k)=>{const{R,t}=pose(sol.p,k);return q.match.map(m=>{const rr=opt.ring(m),bz=ringBias(R,t,f1,cx,cy,m.x*sc,m.y*sc,rr[0]*sc,rr[1]*sc);return[m.x*sc,m.y*sc,m.u-bz[0],m.v-bz[1]];});});sol=lm(sol.p,resid,30);}
+  const f=sol.p[0],rms=Math.sqrt(sol.cost/(sol.r.length/2));
+  if(!(f>W*0.3&&f<W*6))throw new Error('Could not solve the camera. Add views tilted 20 to 40 degrees.');
   const orient=poses[0].laser.orient,pts=[],wts=[],per=[];
   for(let k=0;k<nv;k++){const{R,t}=pose(sol.p,k),nb=[R[2],R[5],R[8]],cb=V.dot(nb,t),L=poses[k].laser,vert=L.orient==='v',loc=[];
     for(let i=0;i<L.pos.length;i++){const pv=L.pos[i];if(pv!==pv)continue;const sv=i*L.step+0.5,u=vert?pv+0.5:sv,v=vert?sv:pv+0.5,d=[(u-cx)/f,(v-cy)/f,1],sd=cb/V.dot(nb,d);if(!(sd>0))continue;
       const P=V.mul(d,sd),q=V.sub(P,t),qx=R[0]*q[0]+R[3]*q[1]+R[6]*q[2],qy=R[1]*q[0]+R[4]*q[1]+R[7]*q[2];
-      if(qx>3*sc&&qx<(SHEET.w-3)*sc&&qy>3*sc&&qy<(SHEET.h-3)*sc)loc.push(P);}
+      if(opt.accept(qx/sc,qy/sc))loc.push(P);}
     per.push(loc.length);for(const P of loc){pts.push(P);wts.push(1/loc.length);}}
-  if(pts.length<100)throw new Error('Too few laser points on the sheet. Keep the line on the white stripe.');
-  const pl=fitPlane(pts,wts),cv=centroidCov(pts,wts),ev=eigSym3(cv.M),spread=Math.sqrt(Math.max(0,ev.values[1])/cv.sw);
-  if(spread<8)throw new Error('Keep going: the laser has only been seen at one distance so far. Add the next poses (top or bottom tilted back, closer).');
+  if(pts.length<100)throw new Error('Too few laser points on the target. Keep the red line on its white part.');
+  let pl=fitPlane(pts,wts);
+  for(let it=0;it<2;it++){const e=pts.map(P=>Math.abs(V.dot(pl.n,P)-pl.c)),lim=Math.max(0.35,3*median(e)),ix=[];for(let i=0;i<pts.length;i++)if(e[i]<=lim)ix.push(i);   // drop stray line points
+    if(ix.length===pts.length||ix.length<100)break;const p2=ix.map(i=>pts[i]),w2=ix.map(i=>wts[i]);pts.length=0;wts.length=0;p2.forEach(P=>pts.push(P));w2.forEach(w=>wts.push(w));pl=fitPlane(pts,wts);}
+  const cv=centroidCov(pts,wts),ev=eigSym3(cv.M),spread=Math.sqrt(Math.max(0,ev.values[1])/cv.sw);
+  if(spread<8)throw new Error(opt.spread||'Keep going: the laser has only been seen at one distance so far. Add the next poses (top or bottom tilted back, closer).');
   const prms=Math.sqrt(pts.reduce((a,P)=>a+(V.dot(pl.n,P)-pl.c)**2,0)/pts.length);
-  const cal=calDerived({v:1,method:'board',orient,aspect:W/H,W,H,fRel:f/W,n:pl.n,c:pl.c,Zref:NaN,b:NaN,ez:0,fSrc:'printed sheet, '+nv+' poses',notes:[],date:Date.now()});
-  cal.rmsRepro=rms;cal.rmsLaser=prms;cal.poses=nv;cal.f0=f0;cal.Zref=median(pts.map(P=>P[2]));
-  if(rms>1.5)cal.notes.push('Dot fit '+fx(rms,2)+' px is high: the sheet may not be flat, or the lens distorts.');
+  const cal=calDerived({v:1,method:opt.method,orient,aspect:W/H,W,H,fRel:f/W,n:pl.n,c:pl.c,Zref:NaN,b:NaN,ez:0,fSrc:opt.src+', '+nv+' views',notes:[],date:Date.now()});
+  const zs=Float64Array.from(pts,P=>P[2]).sort();
+  cal.rmsRepro=rms;cal.rmsLaser=prms;cal.poses=nv;cal.f0=f0;cal.Zref=median(pts.map(P=>P[2]));cal.zr=[zs[Math.floor(zs.length*0.03)],zs[Math.floor(zs.length*0.97)]];
+  cal.score=clamp(100-12*rms/(Math.max(W,H)/1280)-15*prms,0,100);
+  if(rms>1.5)cal.notes.push('Dot fit '+fx(rms,2)+' px is high: the target may not be flat, or the lens distorts.');
   return cal;
 }
 async function capturePose(){
@@ -1553,7 +1782,7 @@ function startScan(){
   const motion=fh||R.src==='video'?'cont':R.src==='image'?'step':ST.scan.motion;
   if(!fh&&R.src==='video'&&ST.scan.motion==='step')toast('Videos scan continuously: using the time per revolution / speed');
   SCN.meta={mode:ST.scan.mode,motion,orient:CAL.orient,step:o.step,nS:(CAL.orient==='v'?R.bufV:R.bufH).length,W:R.W,H:R.H,cal:JSON.parse(JSON.stringify(CAL)),src:R.src,date:Date.now()};
-  SCN.profiles=[];SCN.t0=null;SCN.lastQ=-1e9;SCN.k=0;SCN.running=true;MODEL=null;if(fh){fhReset();SCN.meta.fhSc=FH.sc;}
+  SCN.profiles=[];SCN.t0=null;SCN.lastQ=-1e9;SCN.k=0;SCN.running=true;MODEL=null;if(fh){fhReset();setTimeout(fhWarm,0);}
   if(R.src==='video'){vid.playbackRate=+ST.scan.rate||0.5;vid.play().catch(()=>{});}
   wake(true);scanButtons();updateRec();
 }
@@ -1564,10 +1793,10 @@ function stopScan(why){
   const n=SCN.profiles.length,fh=SCN.meta.mode==='freehand';
   const done=extra=>{SCN.busy=false;scanButtons();
     if(fh&&FH.map.length){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of FH.map){a=Math.min(a,p.X[0]);b=Math.max(b,p.X[0]);c=Math.min(c,p.X[1]);d=Math.max(d,p.X[1]);}SCN.meta.fhBox=[a-30,b+30,c-30,d+30];}
-    setRes('scanRes',n?'Scan finished: '+n+' profiles'+(why?' ('+why+')':'')+'.'+(extra||''):fh?(FH.pose?'No laser line was seen while tracking. Check the line detection.':'The sheet was never found. Start with the whole sheet in view and lit.'):'No profiles captured. Check that the line is detected and calibrated.',n?'ok':'bad');
+    setRes('scanRes',n?'Scan finished: '+n+' profiles'+(why?' ('+why+')':'')+'.'+(extra||''):fh?(FH.pose?'No laser line was seen while tracking. Check the line detection.':'Tracking never started. Start on a flat area with 8 or more markers, red line on the surface, and slide the phone sideways.'):'No profiles captured. Check that the line is detected and calibrated.',n?'ok':'bad');
     if(n){saveLastScan();MODEL=buildModel();setTab('model');setView('3d');glFit();}};
   if(fh&&n){SCN.busy=true;scanButtons();setRes('scanRes','Refining the marker map…','');
-    setTimeout(()=>{let r=null;const t1=performance.now();try{r=fhRefine();}catch(e){console.error(e);}FH.ref=r?{rms:r.rms,kf:r.kf,its:r.ba.its,c0:r.ba.cStart,c1:r.ba.cEnd,drop:r.drop,ms:performance.now()-t1}:null;done(r?' '+FH.map.length+' markers, marker fit '+fx(r.rms,2)+' px.':'');},30);}
+    setTimeout(()=>{let r=null;const t1=performance.now();try{r=fhRefine();}catch(e){console.error(e);}FH.ref=r?{rms:r.rms,kf:r.kf,its:r.ba.its,c0:r.ba.cStart,c1:r.ba.cEnd,drop:r.drop,floor:r.floor,scale:r.scale,scaleN:r.scaleN,ms:performance.now()-t1}:null;done(r?' '+FH.map.length+' markers, marker fit '+fx(r.rms,2)+' px.':'');},30);}
   else done('');
 }
 function scanFrame(t){
@@ -1607,7 +1836,7 @@ async function photosAsSteps(fl){
 }
 function scanButtons(){
   const b=$('btnScan'),st=$('btnStep'),run=SCN.running,step=run&&SCN.meta.motion==='step';
-  b.textContent=SCN.busy?'Refining…':run?(step?'Finish':'Stop'):ST.scan.mode==='freehand'?'Start freehand scan':(ST.scan.motion==='step'&&R.src!=='video'?'Start step scan':'Start scan');
+  b.textContent=SCN.busy?'Refining…':run?(step?'Finish':'Stop'):ST.scan.mode==='freehand'?'Start scan':(ST.scan.motion==='step'&&R.src!=='video'?'Start step scan':'Start scan');
   b.className='btn big '+(run?'stop':'primary');b.setAttribute('aria-disabled',String(!run&&!scanReady()));
   st.hidden=!step;qsa('#detBox input, #detBox button, #camBox select, #camBox button').forEach(el=>el.disabled=run);
   $('rateF').hidden=R.src!=='video';updatePhotosRow();
@@ -1618,9 +1847,10 @@ let wl=null;async function wake(on){try{if(on&&'wakeLock'in navigator)wl=await n
 /* ================= freehand: reflective marker tracking ================= */
 // World frame = the printed sheet lying on the table: x across, y down the sheet, z into the table (objects have z<0).
 // Poses are camera-from-world {R,t}: Xc = R*Xw + t.
-const FH={map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,sheet:null,nextId:1,lastSt:null,sc:1,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,pv:{t:0,sT:0,dets:null,sh:null}};
+const FH={map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,nextId:1,lastSt:null,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,anchor:null,init:null,boot:false,G:null,C0:null,cov:null,pv:{t:0,sT:0,dets:null,sh:null}};
 const FH_MIN=6;
-function fhReset(){Object.assign(FH,{map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,sheet:null,nextId:1,lastSt:null,sc:(+ST.rig.ab||170)/170,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0});}
+function fhReset(){Object.assign(FH,{map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,nextId:1,lastSt:null,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,anchor:null,init:null,boot:false,G:null,C0:null,ref:null,why:'',
+  cov:{pts:new Float32Array(540000),n:0,cap:180000,set:new Set(),cv:null}});}
 const MKB={N:0,I:null,S:null,L:null};
 function detectMarkers(data,W,H,line){
   // bright, white, compact blobs well above the local mean (the torch makes retro-reflective dots saturate)
@@ -1695,15 +1925,23 @@ function fhPnP(P0,X,uv,f,cx,cy,iters,hub){
   cost(Rm,t,res);
   return{R:Rm,t,res};
 }
-function fhSheetPose(sh,f,cx,cy,sc){
-  const p=poseFromH(m3mul(sh.H,[1/sc,0,0,0,1/sc,0,0,0,1]),f,cx,cy),X=sh.match.map(q=>[q.x*sc,q.y*sc,0]),uv=sh.match.map(q=>[q.u,q.v]);
-  const r=fhPnP({R:p.R,t:p.t},X,uv,f,cx,cy,12,2);let s=0;for(const e of r.res)s+=e*e;r.rms=Math.sqrt(s/r.res.length);r.X=X;r.uv=uv;return r;
+function fhBoardPose(bd,f,cx,cy,line){
+  // pose from the calibration board lying in the scene (world = board frame, mm); rings under the red line are skipped
+  const p=cbPitch();let mt=bd.match;
+  if(line&&line.pos){const vert=line.orient==='v',lp=line.pos,stp=line.step;mt=mt.filter(q=>{const s0=vert?q.v:q.u,p0=vert?q.u:q.v,rr=q.rp+3;for(let i=Math.max(0,Math.floor((s0-rr)/stp));i<=Math.min(lp.length-1,Math.ceil((s0+rr)/stp));i++){const a=lp[i];if(a===a&&Math.abs(a+0.5-p0)<rr)return false;}return true;});}
+  if(mt.length<12)return null;
+  const ps=poseFromH(m3mul(bd.H,[1/p,0,0,0,1/p,0,0,0,1]),f,cx,cy),X=mt.map(q=>[q.x*p,q.y*p,0]);let uv=mt.map(q=>[q.u,q.v]);
+  let r=fhPnP({R:ps.R,t:ps.t},X,uv,f,cx,cy,12,2);
+  uv=mt.map((q,k)=>{const big=cbIsBig(q.x,q.y),bz=ringBias(r.R,r.t,f,cx,cy,X[k][0],X[k][1],(big?CB.RoB:CB.Ro)*p,(big?CB.RiB:CB.Ri)*p);return[q.u-bz[0],q.v-bz[1]];});
+  r=fhPnP(r,X,uv,f,cx,cy,6,2);let e2=0;for(const e of r.res)e2+=e*e;r.rms=Math.sqrt(e2/r.res.length);r.X=X;r.uv=uv;
+  const c0=fhProj(r,[2.5*p,3*p,0],f,cx,cy),c1=fhProj(r,[3.5*p,3*p,0],f,cx,cy),c2=fhProj(r,[2.5*p,4*p,0],f,cx,cy);
+  r.px=Math.min(Math.hypot(c1[0]-c0[0],c1[1]-c0[1]),Math.hypot(c2[0]-c0[0],c2[1]-c0[1]));r.tilt=Math.acos(clamp(r.R[8],-1,1))/DEG;return r;
 }
 function fhPredict(t){
   // constant velocity, scaled to the time since the last good pose
   const a=FH.pose,b=FH.prev;if(!a)return null;
-  if(!b||!(FH.dtPrev>0)||t-FH.tPrev>1)return{R:a.R.slice(),t:a.t.slice()};
-  const s=clamp((t-FH.tPrev)/FH.dtPrev,0,6),Rd=m3mul(a.R,m3T(b.R)),w=[0.5*(Rd[7]-Rd[5]),0.5*(Rd[2]-Rd[6]),0.5*(Rd[3]-Rd[1])],wl=Math.hypot(w[0],w[1],w[2]);
+  if(!b||!(FH.dtPrev>0)||t-FH.tPrev>0.7)return{R:a.R.slice(),t:a.t.slice()};
+  const s=clamp((t-FH.tPrev)/FH.dtPrev,0,20),Rd=m3mul(a.R,m3T(b.R)),w=[0.5*(Rd[7]-Rd[5]),0.5*(Rd[2]-Rd[6]),0.5*(Rd[3]-Rd[1])],wl=Math.hypot(w[0],w[1],w[2]);
   const Rs=rotV(wl>1e-12?V.mul(w,s*Math.asin(Math.min(1,wl))/wl):[0,0,0]),td=V.sub(a.t,m3v(Rd,b.t));
   return{R:m3mul(Rs,a.R),t:V.add(m3v(Rs,a.t),V.mul(td,s))};
 }
@@ -1749,33 +1987,195 @@ function fhCands(P,Cc,dets,st,f,cx,cy,rC){
   for(let k=0;k<dets.length&&cs.length<400;k++){if(st[k])continue;cs.push({rays:[[Cc,fhRay(P,dets[k].u,dets[k].v,f,cx,cy)]],lastC:Cc,lastF:fi,ang:0,X:null});}
   FH.cands=cs.filter(c=>!c.dead&&fi-c.lastF<=12&&c.rays.length<=60);
 }
+function fhMaskCam(dets,m){
+  const cam=R.cam.slice(0,m.nS*3),vert=m.orient==='v',stp=m.step;     // a shiny dot bends the laser line: leave a hole like real marker scanners
+  for(const q of dets.concat(dets.onLine||[])){const rr=q.r+3,s0=vert?q.v:q.u,p0=vert?q.u:q.v;
+    for(let i=Math.max(0,Math.floor((s0-rr)/stp));i<=Math.min(m.nS-1,Math.ceil((s0+rr)/stp));i++){const a=R.pos[i];if(a===a&&Math.abs(a+0.5-p0)<rr)cam[i*3]=cam[i*3+1]=cam[i*3+2]=NaN;}}
+  return cam;
+}
+function fhStore(t,P,obs,bobs,cam){
+  const Cc=fhC(P),fr={tm:t,R:P.R.slice(),t:P.t.slice(),obs,sheet:bobs,pi:-1};
+  if(cam){const Rw=m3T(P.R);fr.pi=SCN.profiles.length;SCN.profiles.push({t:t-SCN.t0,k:SCN.profiles.length,cam,pose:{R:Rw,C:Cc}});fhCovAdd(cam,SCN.meta.nS,Rw,Cc);}
+  FH.frames.push(fr);FH.lastSt={C:Cc,R:P.R};return fr;
+}
+function fhCovAdd(cam,nS,Rw,Cc){   // coarse cloud of what has been scanned, for the green live overlay
+  const c=FH.cov;if(!c)return;
+  for(let i=0;i<nS;i+=2){const x=cam[i*3];if(x!==x)continue;const y=cam[i*3+1],z=cam[i*3+2],wx=Rw[0]*x+Rw[1]*y+Rw[2]*z+Cc[0],wy=Rw[3]*x+Rw[4]*y+Rw[5]*z+Cc[1],wz=Rw[6]*x+Rw[7]*y+Rw[8]*z+Cc[2];
+    const key=((Math.floor(wx/2)+4096)*8192+Math.floor(wy/2)+4096)*8192+Math.floor(wz/2)+4096;if(c.set.has(key))continue;if(c.n>=c.cap)return;c.set.add(key);c.pts[c.n*3]=wx;c.pts[c.n*3+1]=wy;c.pts[c.n*3+2]=wz;c.n++;}
+}
+function fhCovRebuild(){const c=FH.cov;if(!c)return;c.n=0;c.set.clear();for(const p of SCN.profiles)if(p.pose)fhCovAdd(p.cam,SCN.meta.nS,p.pose.R,p.pose.C);}
+function fhCovDraw(g,X,Y,sc){
+  const c=FH.cov;if(!c||!c.n||!FH.good||!FH.pose)return;const W=R.W,H=R.H,w=W>>2,h=H>>2;
+  if(!c.cv||c.cv.width!==w||c.cv.height!==h){c.cv=document.createElement('canvas');c.cv.width=w;c.cv.height=h;c.ctx=c.cv.getContext('2d');c.img=c.ctx.createImageData(w,h);}
+  const d=c.img.data;d.fill(0);const Rm=FH.pose.R,t=FH.pose.t,f=SCN.meta.cal.fRel*W/4,cx=w/2,cy=h/2,p=c.pts;
+  for(let i=0;i<c.n;i++){const k=i*3,x=p[k],y=p[k+1],z=p[k+2],zc=Rm[6]*x+Rm[7]*y+Rm[8]*z+t[2];if(zc<30)continue;
+    const u=(f*(Rm[0]*x+Rm[1]*y+Rm[2]*z+t[0])/zc+cx)|0,v=(f*(Rm[3]*x+Rm[4]*y+Rm[5]*z+t[1])/zc+cy)|0;if(u<0||v<0||u>=w||v>=h)continue;
+    const j=(v*w+u)*4;d[j]=40;d[j+1]=225;d[j+2]=150;d[j+3]=135;}
+  c.ctx.putImageData(c.img,0,0);g.imageSmoothingEnabled=false;g.drawImage(c.cv,X(0),Y(0),W*sc,H*sc);g.imageSmoothingEnabled=true;
+}
+function fhLaserLine(cam){   // the red line as a straight 3D line (camera frame), ignoring the part that climbs over the object
+  let pts=[];for(let i=0;i<cam.length;i+=3){const x=cam[i];if(x===x)pts.push([x,cam[i+1],cam[i+2]]);}
+  const n0=pts.length;if(n0<50)return null;let ln=null;
+  for(let it=0;it<4;it++){ln=fitLine3(pts);const e=pts.map(P=>{const q=V.sub(P,ln.C);return V.len(V.sub(q,V.mul(ln.D,V.dot(q,ln.D))));}),lim=Math.max(1,2.5*median(e)),nx=pts.filter((P,i)=>e[i]<lim);if(nx.length===pts.length)break;pts=nx;if(pts.length<50)return null;}
+  return pts.length>=0.6*n0?{C:ln.C,D:ln.D,n:pts.length}:null;
+}
+function fhInit(dets,t,f,cx,cy,W,H,cam){
+  // Start without the board: follow the markers in the picture until the phone has moved sideways, then solve the flat marker area from the two views.
+  const L=Math.max(W,H),rM=Math.max(6,0.0105*L),I=FH.init;
+  if(!I){if(dets.length>=8&&cam)FH.init={t0:t,p0:dets.map(d=>[d.u,d.v]),p:dets.map(d=>[d.u,d.v]),miss:new Uint8Array(dets.length),cam,fails:0,why:'',disp:0};return false;}
+  const n=I.p.length,rv2=(0.06*L)**2,cell=Math.max(3,rM*0.5),votes=new Map();          // one common shift (vote), then nearest neighbours
+  for(let k=0;k<n;k++){if(I.miss[k]>3)continue;for(const d of dets){const dx=d.u-I.p[k][0],dy=d.v-I.p[k][1];if(dx*dx+dy*dy>rv2)continue;const key=(Math.round(dx/cell)+2048)*4096+Math.round(dy/cell)+2048;votes.set(key,(votes.get(key)||0)+1);}}
+  let best=0,bk=0;for(const k of votes.keys()){let sm=0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)sm+=votes.get(k+a*4096+b)||0;if(sm>best){best=sm;bk=k;}}
+  const sx=best?(Math.floor(bk/4096)-2048)*cell:0,sy=best?(bk%4096-2048)*cell:0,cand=[],r2=(1.2*rM)**2;
+  for(let k=0;k<n;k++){if(I.miss[k]>3)continue;for(let j=0;j<dets.length;j++){const dx=dets[j].u-I.p[k][0]-sx,dy=dets[j].v-I.p[k][1]-sy,d2=dx*dx+dy*dy;if(d2<r2)cand.push([d2,k,j]);}}
+  cand.sort((a,b)=>a[0]-b[0]);const uk=new Set(),uj=new Set(),tr=[];
+  for(const c of cand){if(uk.has(c[1])||uj.has(c[2]))continue;uk.add(c[1]);uj.add(c[2]);tr.push([c[1],c[2]]);}
+  for(let k=0;k<n;k++)if(!uk.has(k)&&I.miss[k]<200)I.miss[k]++;
+  for(const[k,j]of tr){I.p[k]=[dets[j].u,dets[j].v];I.miss[k]=0;FH.mstat[j]=1;}
+  if(tr.length<8){FH.init=null;return false;}                                            // lost the markers: start again
+  I.disp=median(tr.map(q=>Math.hypot(I.p[q[0]][0]-I.p0[q[0]][0],I.p[q[0]][1]-I.p0[q[0]][1])))/L;
+  if(I.disp<0.05||!cam)return false;
+  const r=fhInitSolve(I,tr,dets,t,f,cx,cy,cam);
+  if(r!==true){I.why=r;if(++I.fails>60)FH.init=null;return false;}
+  return true;
+}
+function fhInitSolve(I,tr,dets,t,f,cx,cy,cam){
+  const A0=tr.map(q=>I.p0[q[0]]),A1=tr.map(q=>[dets[q[1]].u,dets[q[1]].v]);let idx=A0.map((_,i)=>i),Hm=null;
+  for(let it=0;it<5;it++){Hm=homography(idx.map(i=>A0[i]),idx.map(i=>A1[i]));const res=A0.map((q,i)=>{const w=applyH(Hm,q[0],q[1]);return Math.hypot(w[0]-A1[i][0],w[1]-A1[i][1]);});
+    const lim=Math.max(1.2,3*median(idx.map(i=>res[i]))),nx=[];for(let i=0;i<A0.length;i++)if(res[i]<lim)nx.push(i);if(nx.length===idx.length)break;idx=nx;if(idx.length<8)break;}
+  if(idx.length<8||idx.length<0.6*A0.length)return'flat';                               // the markers do not lie on one flat surface
+  // plane-induced homography in normalised coordinates, H = R + (T/d) N', and its decomposition (Ma, Soatto, Kosecka, Sastry)
+  let Hn=m3mul([1/f,0,-cx/f,0,1/f,-cy/f,0,0,1],m3mul(Hm,[f,0,cx,0,f,cy,0,0,1]));
+  const e=eigSym3(m3mul(m3T(Hn),Hn)),s2=Math.sqrt(e.values[1]);Hn=Hn.map(x=>x/s2);
+  const x0=idx.map(i=>[(A0[i][0]-cx)/f,(A0[i][1]-cy)/f,1]),x1=idx.map(i=>[(A1[i][0]-cx)/f,(A1[i][1]-cy)/f,1]);
+  let sg=0;for(let i=0;i<x0.length;i++)sg+=V.dot(x1[i],m3v(Hn,x0[i]))>0?1:-1;if(sg<0)Hn=Hn.map(x=>-x);
+  const l1=e.values[2]/e.values[1],l3=e.values[0]/e.values[1],v1=e.vectors[2],v2=e.vectors[1],v3=e.vectors[0];
+  if(!(l1-l3>1e-5))return'move';
+  const ka=Math.sqrt(Math.max(0,1-l3)),kb=Math.sqrt(Math.max(0,l1-1)),nrm=Math.sqrt(l1-l3),sols=[];
+  for(const sgn of[1,-1]){const u=V.mul(V.add(V.mul(v1,ka),V.mul(v3,sgn*kb)),1/nrm),U=[v2,u,V.cross(v2,u)],hv=m3v(Hn,v2),hu=m3v(Hn,u),Wm=[hv,hu,V.cross(hv,hu)],Rm=new Array(9);
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)Rm[i*3+j]=Wm[0][i]*U[0][j]+Wm[1][i]*U[1][j]+Wm[2][i]*U[2][j];
+    let N=V.cross(v2,u),Td=V.sub(m3v(Hn,N),m3v(Rm,N)),pos=0;for(const x of x0)if(V.dot(N,x)>0)pos++;
+    if(pos<x0.length/2){N=V.mul(N,-1);Td=V.mul(Td,-1);pos=x0.length-pos;}
+    if(pos>=0.9*x0.length)sols.push({R:Rm,N,Td});}
+  if(!sols.length)return'move';
+  // the red line lies in the flat surface: that picks the right solution, and its distance gives the true size
+  const lf=fhLaserLine(I.cam);if(!lf)return'laser';
+  sols.sort((p,q)=>Math.abs(V.dot(p.N,lf.D))-Math.abs(V.dot(q.N,lf.D)));const S=sols[0],a0=Math.abs(V.dot(S.N,lf.D));
+  if(a0>0.1||(sols[1]&&Math.abs(V.dot(sols[1].N,lf.D))-a0<0.03))return'move';
+  const d=V.dot(S.N,lf.C);if(!(d>60))return'laser';
+  const T=V.mul(S.Td,d);if(V.len(T)<0.05*d)return'move';
+  const N1=m3v(S.R,S.N),d1=d+V.dot(N1,T),tol=Math.max(1.5,0.006*d);let nin=0,nall=0;      // check: this frame's red line must lie in the same surface
+  for(let i=0;i<cam.length;i+=6){const x=cam[i];if(x!==x)continue;nall++;if(Math.abs(N1[0]*x+N1[1]*cam[i+1]+N1[2]*cam[i+2]-d1)<tol)nin++;}
+  if(nall<30||nin<0.5*nall)return'check';
+  // world: z = 0 on the flat surface, z into it; x along the first picture's x axis; origin under the first camera
+  const N=S.N,ex=V.norm(V.sub([1,0,0],V.mul(N,N[0]))),ey=V.cross(N,ex),R0=[ex[0],ey[0],N[0],ex[1],ey[1],N[1],ex[2],ey[2],N[2]],t0=V.mul(N,d);
+  const P0={R:R0,t:t0},P1={R:m3mul(S.R,R0),t:V.add(m3v(S.R,t0),T)},C0=fhC(P0),C1=fhC(P1),R0t=m3T(R0),obs0=[],obs1=[];
+  FH.map=[];
+  for(const i of idx){const k=tr[i][0],j=tr[i][1],lam=d/V.dot(N,x0[idx.indexOf(i)]),Xc=V.mul(x0[idx.indexOf(i)],lam),Xw=m3v(R0t,V.sub(Xc,t0)),A=new Float64Array(9),b=[0.5*Xw[0],0.5*Xw[1],0.5*Xw[2]];
+    A[0]=A[4]=A[8]=0.5;rayAcc(A,b,C0,fhRay(P0,I.p0[k][0],I.p0[k][1],f,cx,cy),(400/V.len(V.sub(Xw,C0)))**2);rayAcc(A,b,C1,fhRay(P1,dets[j].u,dets[j].v,f,cx,cy),(400/V.len(V.sub(Xw,C1)))**2);
+    const id=FH.nextId++;FH.map.push({id,X:Xw,A,b,n:2,lastC:C1,seen:2,exp:2,bad:0});obs0.push([id,I.p0[k][0],I.p0[k][1]]);obs1.push([id,dets[j].u,dets[j].v]);FH.mstat[j]=2;}
+  fhStore(I.t0,P0,obs0,null,I.cam);fhStore(t,P1,obs1,null,cam);
+  FH.pose=P1;FH.prev=P0;FH.dtPrev=t-I.t0;FH.tPrev=t;FH.good=true;FH.lost=0;FH.state='track';FH.anchor='markers';FH.init=null;FH.med=d;FH.C0=C0;FH.cands=[];FH.inl=FH.map.length;
+  return true;
+}
+function fhFloor(Xs,Cc){
+  // the flat surface most markers sit on: plane n.X = d with n pointing into it (away from the camera at Cc), or null
+  const M=Xs.length;if(M<6)return null;let best=null,seed=12345;const tol=0.6,rnd=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648;
+  const tri=(i,j,k)=>{const n0=V.cross(V.sub(Xs[j],Xs[i]),V.sub(Xs[k],Xs[i])),l=V.len(n0);if(l<400)return;const n=V.mul(n0,1/l),d=V.dot(n,Xs[i]);let c=0;for(const X of Xs)if(Math.abs(V.dot(n,X)-d)<tol)c++;if(!best||c>best.c)best={n,d,c};};
+  if(M<=26){for(let i=0;i<M;i++)for(let j=i+1;j<M;j++)for(let k=j+1;k<M;k++)tri(i,j,k);}
+  else for(let it=0;it<2500;it++){const i=(rnd()*M)|0,j=(rnd()*M)|0,k=(rnd()*M)|0;if(i!==j&&j!==k&&i!==k)tri(i,j,k);}
+  if(!best||best.c<Math.max(6,0.4*M))return null;
+  for(let it=0;it<2;it++){const inl=Xs.filter(X=>Math.abs(V.dot(best.n,X)-best.d)<tol);if(inl.length<6)break;const pl=fitPlane(inl);best={n:pl.n,d:pl.c,c:inl.length};}
+  if(V.dot(best.n,Cc)-best.d>0){best.n=V.mul(best.n,-1);best.d=-best.d;}
+  return best;
+}
+function fhScale(fl){
+  // true size without the board: every laser point that fell on the floor gives (laser distance)/(camera height in the marker map); take the peak
+  const fr=FH.frames,nS=SCN.meta.nS,ss=[],stepF=Math.max(1,Math.floor(fr.length/400));
+  for(let q=0;q<fr.length;q+=stepF){const F=fr[q];if(F.pi<0)continue;const pr=SCN.profiles[F.pi];if(!pr)continue;const nc=m3v(F.R,fl.n),h=fl.d-V.dot(fl.n,fhC(F));if(!(h>30))continue;const c=pr.cam;
+    for(let i=0;i<nS;i+=2){const x=c[i*3];if(x!==x)continue;const sv=(nc[0]*x+nc[1]*c[i*3+1]+nc[2]*c[i*3+2])/h;if(sv>0.6&&sv<1.6)ss.push(sv);}}
+  if(ss.length<300)return null;
+  const bw=0.002,hist=new Int32Array(500);for(const v of ss)hist[Math.floor((v-0.6)/bw)]++;
+  let bi=1,bv=0;for(let i=1;i<499;i++){const v=hist[i-1]+hist[i]+hist[i+1];if(v>bv){bv=v;bi=i;}}
+  let c=0.6+(bi+0.5)*bw;for(const w of[0.008,0.005,0.004]){let sm=0,k=0;for(const v of ss)if(Math.abs(v-c)<w){sm+=v;k++;}if(k)c=sm/k;}
+  let k=0;for(const v of ss)if(Math.abs(v-c)<0.004)k++;
+  return k>=200&&k>=0.08*ss.length?{s:c,n:k,all:ss.length}:null;
+}
+function fhLevel(scale){
+  // put the floor at z = 0 (z into it), keep x; without the board also set the true size from the laser
+  const Mp=FH.map,fr=FH.frames;if(!fr.length)return null;const fl=fhFloor(Mp.map(p=>p.X),fhC(fr[0]));if(!fl)return null;
+  let sc=1,sn=0;if(scale){const r=fhScale(fl);if(r){sc=r.s;sn=r.n;}}
+  const n=fl.n,ex=V.norm(V.sub([1,0,0],V.mul(n,n[0]))),ey=V.cross(n,ex),Q=[ex[0],ex[1],ex[2],ey[0],ey[1],ey[2],n[0],n[1],n[2]],X0=V.mul(n,fl.d),Qt=m3T(Q);
+  const tP=P=>{const t2=V.mul(V.add(m3v(P.R,X0),P.t),sc);P.R=m3mul(P.R,Qt);P.t=t2;};
+  for(const p of Mp)p.X=V.mul(m3v(Q,V.sub(p.X,X0)),sc);for(const F of fr)tP(F);
+  if(FH.pose)tP(FH.pose);if(FH.prev)tP(FH.prev);if(FH.C0)FH.C0=V.mul(m3v(Q,V.sub(FH.C0,X0)),sc);FH.med*=sc;
+  FH.G={Q,X0,s:sc};return{s:sc,sn,inl:fl.c};
+}
+function fhReacc(f,cx,cy){   // rebuild each marker's ray sums from the stored frames (after poses or the frame of reference changed)
+  const by=new Map();for(const p of FH.map){p.A=new Float64Array(9);p.b=[0,0,0];p.n=0;by.set(p.id,p);}
+  for(const F of FH.frames){const Cc=fhC(F);for(const o of F.obs){const p=by.get(o[0]);if(!p)continue;rayAcc(p.A,p.b,Cc,fhRay(F,o[1],o[2],f,cx,cy),(400/Math.max(50,V.len(V.sub(p.X,Cc))))**2);p.n++;p.lastC=Cc;}}
+  for(const p of FH.map){p.A[0]+=0.05;p.A[4]+=0.05;p.A[8]+=0.05;for(let i=0;i<3;i++)p.b[i]+=0.05*p.X[i];if(!p.lastC)p.lastC=[1e9,0,0];}
+}
+function fhBootstrap(f,cx,cy){
+  // once the phone has moved well away from the start: bundle-adjust what there is, then fix the size and the floor
+  FH.boot=true;const fr=FH.frames,Mp=FH.map,tb=performance.now();if(fr.length<6||Mp.length<6)return;
+  const nOb=new Map();for(const F of fr)for(const o of F.obs)nOb.set(o[0],(nOb.get(o[0])||0)+1);
+  const use=Mp.filter(p=>(nOb.get(p.id)||0)>=3),idx=new Map(use.map((p,i)=>[p.id,i]));if(use.length<6)return;
+  const stp=Math.max(1,Math.ceil(fr.length/10)),kf=fr.filter((F,i)=>i%stp===0||i===fr.length-1),isK=new Set(kf);     // a small problem: this runs while scanning and must not stall the tracking
+  const KF=kf.map(F=>({R:F.R,t:F.t,o:F.obs.filter(q=>idx.has(q[0])).map(q=>[idx.get(q[0]),q[1],q[2]]),s:null}));
+  const ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,5,true);
+  use.forEach((p,j)=>{p.X=ba.Xs[j];});kf.forEach((F,k)=>{F.R=ba.Rs[k];F.t=ba.ts[k];});
+  const by=new Map(Mp.map(p=>[p.id,p]));
+  for(const F of fr){if(isK.has(F))continue;const X=[],uv=[];for(const o of F.obs)if(idx.has(o[0])){X.push(by.get(o[0]).X);uv.push([o[1],o[2]]);}if(X.length>=5){const r=fhPnP(F,X,uv,f,cx,cy,6,1.5);F.R=r.R;F.t=r.t;}}
+  const Lf=fr[fr.length-1],Lp=fr[fr.length-2];FH.pose={R:Lf.R.slice(),t:Lf.t.slice()};      // keep the motion estimate across the change of frame
+  if(FH.prev&&Lp&&Lf.tm-Lp.tm<1){FH.prev={R:Lp.R.slice(),t:Lp.t.slice()};FH.dtPrev=Lf.tm-Lp.tm;FH.tPrev=Lf.tm;}else FH.prev=null;
+  const lv=fhLevel(true);FH.boot=lv||true;
+  fhReacc(f,cx,cy);FH.cands=[];FH.lastSt={C:fhC(FH.pose),R:FH.pose.R};
+  for(const F of fr)if(F.pi>=0){const pr=SCN.profiles[F.pi];if(pr)pr.pose={R:m3T(F.R),C:fhC(F)};}
+  fhCovRebuild();FH.bootMs=performance.now()-tb;
+}
+function fhWarm(){   // run the solvers once on made-up data, so the browser has compiled them before they are needed in the middle of a scan
+  try{const f=1000,cx=360,cy=640,Xs=[],kf=[];let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+    for(let i=0;i<40;i++)Xs.push([rnd()*300-150,rnd()*300-150,rnd()*30]);
+    for(let k=0;k<12;k++){const P={R:rotV([0.2*(rnd()-0.5),0.2*(rnd()-0.5),0.2*(rnd()-0.5)]),t:[20*(rnd()-0.5),20*(rnd()-0.5),380+20*rnd()]},o=[];
+      Xs.forEach((X,j)=>{const q=fhProj(P,X,f,cx,cy);o.push([j,q[0]+rnd()-0.5,q[1]+rnd()-0.5]);});kf.push({R:P.R,t:P.t,o,s:null});}
+    for(let r=0;r<4;r++)fhBA(kf,Xs.map(X=>[X[0]+rnd(),X[1]+rnd(),X[2]+rnd()]),f,cx,cy,4,true);
+    fhFloor(Xs,[0,0,-400]);
+  }catch(e){}
+}
+function inQuad(q,x,y,mg){let pos=true,neg=true;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],ex=b[0]-a[0],ey=b[1]-a[1],dd=(ex*(y-a[1])-ey*(x-a[0]))/(Math.hypot(ex,ey)||1);if(dd<-mg)pos=false;if(dd>mg)neg=false;}return pos||neg;}
 function freehandFrame(data,t){
   const t0=performance.now(),m=SCN.meta,W=R.W,H=R.H;
   if(W!==m.W||H!==m.H){stopScan('frame size changed');return;}
   if(SCN.t0===null)SCN.t0=t;
   const f=m.cal.fRel*W,cx=W/2,cy=H/2,L=Math.max(W,H),o=detOpts(),rM=Math.max(6,0.0105*L),k1=Math.max(3,0.003*L),k2=Math.max(2,0.002*L);
   FH.fi++;
-  const dets=detectMarkers(data,W,H,R.pos?{pos:R.pos,orient:R.posOrient,step:o.step}:null),st=new Uint8Array(dets.length);
+  const line=R.pos?{pos:R.pos,orient:R.posOrient,step:o.step}:null,dets=detectMarkers(data,W,H,line),st=new Uint8Array(dets.length);
   FH.dets=dets;FH.mstat=st;
-  // the sheet: needed to start (scale + floor), checked often while the map is small or tracking is lost
-  let sheet=null;
-  if(FH.map.length<2*FH_MIN||!FH.good||FH.fi-FH.sheetF>=6){FH.sheetF=FH.fi;const sh=detectSheet(data,W,H);if(sh.ok){const sp=fhSheetPose(sh,f,cx,cy,FH.sc);if(sp.rms<1.5)sheet=sp;}}
-  FH.sheet=sheet;
-  let base=sheet||fhPredict(t),hyp=false;const tried=new Set();let sol=null,pairs=[];
+  const cam=R.hasCam&&R.camN>=8&&R.pos&&R.pos.length===m.nS?fhMaskCam(dets,m):null;
+  const done=()=>{FH.ms=FH.ms?FH.ms*0.9+(performance.now()-t0)*0.1:performance.now()-t0;};
+  // The calibration board lying in the scene anchors the scan (any marker layout). Without it the scan starts from markers on a flat area.
+  let board=null;
+  if(FH.anchor!=='markers'&&(!FH.pose?FH.fi%3===1:(FH.map.length<2*FH_MIN||!FH.good||FH.fi-FH.sheetF>=6))){FH.sheetF=FH.fi;const bd=detectRings(data,W,H);if(bd.ok){const bp=fhBoardPose(bd,f,cx,cy,line);if(bp&&bp.rms<1.5&&bp.px>=30&&bp.tilt<=55)board=bp;}}
+  if(board&&!FH.anchor){FH.anchor='board';FH.init=null;}
+  if(!FH.pose&&!board){if(!fhInit(dets,t,f,cx,cy,W,H,cam))FH.state=FH.init?'init':'seek';return done();}
+  let base=FH.good&&FH.pose&&FH.map.length>=FH_MIN?fhPredict(t):(board||fhPredict(t)),hyp=false;const bb=base===board,tried=new Set();let sol=null,pairs=[];   // while tracking is good the markers lead and the board only adds its points
   if(base){
     const solve=(P0,pp)=>{const X=[],uv=[];for(const p of pp){X.push(FH.map[p[0]].X);uv.push([dets[p[1]].u,dets[p[1]].v]);}
-      if(sheet)for(let k=0;k<sheet.X.length;k++){X.push(sheet.X[k]);uv.push(sheet.uv[k]);}
+      if(board)for(let k=0;k<board.X.length;k++){X.push(board.X[k]);uv.push(board.uv[k]);}
       return X.length>=5?fhPnP(P0,X,uv,f,cx,cy,10,2):null;};
-    if(FH.map.length){let mt=fhMatch(base,dets,f,cx,cy,W,H,sheet?0:(FH.good?0.05:0.25)*L,sheet||FH.good?rM:1.5*rM);
-      if(!sheet&&mt.pairs.length<8){   // prediction failed: search the roll about the lens axis around the prediction and the last pose, wide vote
-        const hs=[base];if(!FH.good)hs.push({R:FH.pose.R.slice(),t:FH.pose.t.slice()});let best=mt,bp=base;
-        for(const h of hs)for(const a of[0,8,-8,16,-16,24,-24,32,-32]){const Rz=rotV([0,0,a*DEG]),P={R:m3mul(Rz,h.R),t:m3v(Rz,h.t)},q=fhMatch(P,dets,f,cx,cy,W,H,0.25*L,1.5*rM);if(q.pairs.length>best.pairs.length+1){best=q;bp=P;}}
+    if(FH.map.length){let mt=fhMatch(base,dets,f,cx,cy,W,H,bb?0:(FH.good?0.05:0.25)*L,bb||FH.good?rM:1.5*rM);
+      if(!bb&&mt.pairs.length<8){   // prediction failed: try the roll about the lens axis around the prediction; when lost, also every viewpoint visited so far
+        const hs=[[base,[0,8,-8,16,-16,24,-24,32,-32]]];
+        if(!FH.good){hs.push([{R:FH.pose.R,t:FH.pose.t},[0,8,-8,16,-16,24,-24,32,-32]]);const n=FH.frames.length,stp=Math.max(1,Math.ceil(n/24));for(let q=n-1;q>=0;q-=stp)hs.push([FH.frames[q],[0,15,-15,30,-30]]);}
+        let best=mt,bp=base;const enough=Math.max(10,0.6*dets.length);
+        search:for(const[h,rolls]of hs)for(const a of rolls){const Rz=rotV([0,0,a*DEG]),P={R:m3mul(Rz,h.R),t:m3v(Rz,h.t)},q=fhMatch(P,dets,f,cx,cy,W,H,0.25*L,1.5*rM);if(q.pairs.length>best.pairs.length+1){best=q;bp=P;if(q.pairs.length>=enough)break search;}}
         if(bp!==base){base=bp;hyp=true;}mt=best;}
       pairs=mt.pairs;}
     for(const p of pairs)tried.add(p[0]);
     sol=solve(base,pairs);
     if(sol&&FH.map.length){
-      const keep=pairs.filter((p,i)=>sol.res[i]<k1),s1=keep.length>=5||sheet?solve(sol,keep):null;
+      const keep=pairs.filter((p,i)=>sol.res[i]<k1),s1=keep.length>=5||board?solve(sol,keep):null;
       if(s1){pairs=fhMatch(s1,dets,f,cx,cy,W,H,0,rM).pairs;for(const p of pairs)tried.add(p[0]);let s2=solve(s1,pairs);
         if(s2){pairs=pairs.filter((p,i)=>s2.res[i]<k2);s2=solve(s2,pairs);}
         sol=s2;}
@@ -1786,7 +2186,7 @@ function freehandFrame(data,t){
     const nm=pairs.length;let e2=0;for(let i=0;i<nm;i++)e2+=sol.res[i]**2;
     var vis=[];for(const p of FH.map){const q=fhProj(sol,p.X,f,cx,cy);if(q[2]>20&&q[0]>0.02*W&&q[0]<0.98*W&&q[1]>0.02*H&&q[1]<0.98*H)vis.push(p);}const nVis=vis.length;
     FH.rms=nm?Math.sqrt(e2/nm):0;FH.inl=nm;FH.nVis=nVis;
-    if(sheet){let s2=0;for(let i=nm;i<sol.res.length;i++)s2+=sol.res[i]**2;ok=Math.sqrt(s2/Math.max(1,sol.res.length-nm))<1.5;}
+    if(board){let s2=0;for(let i=nm;i<sol.res.length;i++)s2+=sol.res[i]**2;ok=Math.sqrt(s2/Math.max(1,sol.res.length-nm))<1.5&&(FH.map.length<FH_MIN||nVis<6||(nm>=5&&nm>=0.35*nVis&&FH.rms<1.2*Math.max(1,L/1280)));FH.why=ok?'':'board';}   // the board and the markers must agree
     else{const relock=!FH.good||hyp;ok=nm>=(relock?8:6)&&nm>=(relock?0.5:0.35)*nVis&&FH.rms<(relock?0.8:1.2)*Math.max(1,L/1280);FH.why=ok?'':nm<(relock?8:6)?'few':FH.rms>=(relock?0.8:1.2)*Math.max(1,L/1280)?'rms':'ratio';
       if(ok&&FH.good&&!hyp&&base){const d=V.len(V.sub(fhC(sol),fhC(base)));if(d>30||rotAng(sol.R,base.R)>8*DEG){ok=false;FH.why='jump';}}}   // a sudden jump is a false match, not hand motion
   }
@@ -1795,23 +2195,19 @@ function freehandFrame(data,t){
     FH.pose={R:sol.R,t:sol.t};FH.good=true;FH.lost=0;
     const Cc=fhC(FH.pose),fin=new Set();for(const p of pairs){st[p[1]]=2;fin.add(p[0]);const mp=FH.map[p[0]];mp.seen++;mp.bad=Math.max(0,mp.bad-1);}
     for(const j of tried)if(!fin.has(j))FH.map[j].bad++;for(const p of vis)p.exp++;
-    if(FH.rms<1||sheet){const ds=[];
+    if(FH.rms<1||board){const ds=[];
       for(let i=0;i<pairs.length;i++){const[j,k]=pairs[i],mp=FH.map[j],dd=V.len(V.sub(mp.X,Cc));ds.push(dd);if(sol.res[i]>1.5||V.len(V.sub(Cc,mp.lastC))<2)continue;
         rayAcc(mp.A,mp.b,Cc,fhRay(FH.pose,dets[k].u,dets[k].v,f,cx,cy),(400/dd)**2);mp.n++;mp.lastC=Cc;const X=solve3(mp.A,mp.b);if(X)mp.X=X;}
       if(ds.length)FH.med=median(ds);
       fhCands(FH.pose,Cc,dets,st,f,cx,cy,1.6*rM);}
-    FH.state=FH.map.length>=FH_MIN?'track':'map';
+    FH.state=FH.anchor==='board'&&FH.map.length<FH_MIN?'map':'track';
     const ls=FH.lastSt;
     if(!ls||V.len(V.sub(Cc,ls.C))>0.4||rotAng(FH.pose.R,ls.R)>0.12*DEG){
-      const fr={tm:t,R:FH.pose.R.slice(),t:FH.pose.t.slice(),obs:pairs.map(p=>[FH.map[p[0]].id,dets[p[1]].u,dets[p[1]].v]),sheet:sheet?sheet.X.map((X,k)=>[X[0],X[1],sheet.uv[k][0],sheet.uv[k][1]]):null,pi:-1};
-      if(R.hasCam&&R.camN>=8&&R.pos&&R.pos.length===m.nS){const cam=R.cam.slice(0,m.nS*3),vert=m.orient==='v',stp=m.step;
-        for(const q of dets.concat(dets.onLine)){const rr=q.r+3,s0=vert?q.v:q.u,p0=vert?q.u:q.v;   // a shiny dot bends the laser line: leave a hole like real marker scanners
-          for(let i=Math.max(0,Math.floor((s0-rr)/stp));i<=Math.min(m.nS-1,Math.ceil((s0+rr)/stp));i++){const a=R.pos[i];if(a===a&&Math.abs(a+0.5-p0)<rr)cam[i*3]=cam[i*3+1]=cam[i*3+2]=NaN;}}
-        fr.pi=SCN.profiles.length;SCN.profiles.push({t:t-SCN.t0,k:SCN.profiles.length,cam,pose:{R:m3T(FH.pose.R),C:Cc}});}
-      FH.frames.push(fr);FH.lastSt={C:Cc,R:FH.pose.R};}
-    if(FH.fi%10===0)FH.map=FH.map.filter(p=>!(p.bad>=8||(p.exp>=20&&p.seen<=2)));     // drop points that keep failing
+      fhStore(t,FH.pose,pairs.map(p=>[FH.map[p[0]].id,dets[p[1]].u,dets[p[1]].v]),board?board.X.map((X,q)=>[X[0],X[1],board.uv[q][0],board.uv[q][1]]):null,cam);
+      if(FH.anchor==='markers'&&!FH.boot&&((FH.frames.length>=30&&V.len(V.sub(Cc,FH.C0))>0.3*FH.med)||FH.frames.length>=200)){try{fhBootstrap(f,cx,cy);}catch(e){console.error(e);}}}
+    if(FH.fi%10===0)FH.map=FH.map.filter(p=>!(p.bad>=8||(p.exp>=20&&p.seen<=2)||(p.exp>=60&&p.seen<0.12*p.exp)));     // drop points that keep failing or are hardly ever seen where they should be
   }else{FH.good=false;FH.lost++;if(FH.pose)FH.nLost++;FH.state=FH.pose?'lost':'seek';FH.inl=0;}
-  FH.ms=FH.ms?FH.ms*0.9+(performance.now()-t0)*0.1:performance.now()-t0;
+  done();
 }
 function invN(A,n){const out=new Float64Array(n*n);for(let i=0;i<n;i++){const e=new Array(n).fill(0);e[i]=1;const x=solveLin(A,e,n);if(!x)return null;for(let r=0;r<n;r++)out[r*n+i]=x[r];}return out;}
 function cholSolve(A,b,n){
@@ -1821,7 +2217,7 @@ function cholSolve(A,b,n){
   const y=new Float64Array(n);for(let i=0;i<n;i++){let s=b[i];for(let k=0;k<i;k++)s-=L[i*n+k]*y[k];y[i]=s/L[i*n+i];}
   const x=new Float64Array(n);for(let i=n-1;i>=0;i--){let s=y[i];for(let k=i+1;k<n;k++)s-=L[k*n+i]*x[k];x[i]=s/L[i*n+i];}return x;
 }
-function fhBA(kf,Xp,f,cx,cy,iters){
+function fhBA(kf,Xp,f,cx,cy,iters,fix0){
   // bundle adjustment: all keyframe poses + all marker positions, Huber-weighted reprojection error.
   // Sheet dots are fixed world points, so the frames that saw the sheet hold scale, position and the floor.
   // Cameras are eliminated (Schur complement); the reduced system over the markers is solved densely.
@@ -1851,7 +2247,7 @@ function fhBA(kf,Xp,f,cx,cy,iters){
       const S=new Float64Array(n3*n3),rhs=new Float64Array(n3),Ci=[];
       for(let j=0;j<M;j++)for(let a=0;a<3;a++){rhs[3*j+a]=-gp[j][a];for(let b=0;b<3;b++)S[(3*j+a)*n3+3*j+b]=Hpp[j][a*3+b];S[(3*j+a)*n3+3*j+a]+=lam*Hpp[j][a*3+a]+(cnt[j]<2?1e9:1e-9);}
       let bad=false;
-      for(let k=0;k<K&&!bad;k++){const D=Float64Array.from(Hcc[k]);for(let a=0;a<6;a++)D[a*6+a]+=lam*D[a*6+a]+1e-9;const I6=invN(D,6);if(!I6){bad=true;break;}Ci.push(I6);
+      for(let k=0;k<K&&!bad;k++){const D=Float64Array.from(Hcc[k]);for(let a=0;a<6;a++)D[a*6+a]+=lam*D[a*6+a]+1e-9+(fix0&&k===0?1e12:0);const I6=invN(D,6);if(!I6){bad=true;break;}Ci.push(I6);
         const lst=Hcp[k],g=gc[k],y=new Float64Array(6);for(let a=0;a<6;a++){let s=0;for(let b=0;b<6;b++)s+=I6[a*6+b]*g[b];y[a]=s;}
         const T=lst.map(([,B])=>{const o=new Float64Array(18);for(let a=0;a<6;a++)for(let c=0;c<3;c++){let s=0;for(let q=0;q<6;q++)s+=I6[a*6+q]*B[q*3+c];o[a*3+c]=s;}return o;});
         for(let a=0;a<lst.length;a++){const ja=lst[a][0],Ba=lst[a][1];
@@ -1869,51 +2265,73 @@ function fhBA(kf,Xp,f,cx,cy,iters){
   return{Rs,ts,Xs,cStart,cEnd:c0,its};
 }
 function fhRefine(){
-  // after the scan: bundle-adjust markers + keyframe cameras, then re-solve every stored frame (and its laser profile)
+  // after the scan: bundle-adjust markers + keyframe cameras, re-solve every stored frame, then level the floor (and set the size from the laser when there was no board)
   const fr=FH.frames,Mp=FH.map,m=SCN.meta;if(fr.length<3||Mp.length<4)return null;
-  const f=m.cal.fRel*m.W,cx=m.W/2,cy=m.H/2,nOb=new Map();
+  const f=m.cal.fRel*m.W,cx=m.W/2,cy=m.H/2,nOb=new Map(),free=FH.anchor!=='board';
   for(const F of fr)for(const o of F.obs)nOb.set(o[0],(nOb.get(o[0])||0)+1);
-  const use=Mp.filter(p=>(nOb.get(p.id)||0)>=5),idx=new Map(use.map((p,i)=>[p.id,i]));
+  // keep markers that were seen often enough and from different enough directions: a marker seen only within a few degrees has no reliable depth
+  const dirs=new Map(Mp.map(p=>[p.id,[]]));for(const F of fr){const Cc=fhC(F);for(const o of F.obs){const d=dirs.get(o[0]);if(d)d.push(Cc);}}
+  const spread=p=>{const cs=dirs.get(p.id);if(!cs||cs.length<2)return 0;const dv=cs.map(Cc=>V.norm(V.sub(Cc,p.X)));let far=0,bd=1;for(let i=1;i<dv.length;i++){const c=V.dot(dv[0],dv[i]);if(c<bd){bd=c;far=i;}}
+    let b2=1;for(let i=0;i<dv.length;i++){const c=V.dot(dv[far],dv[i]);if(c<b2)b2=c;}return Math.acos(clamp(b2,-1,1))/DEG;};
+  const use=Mp.filter(p=>(nOb.get(p.id)||0)>=5&&!(p.exp>=60&&p.seen<0.12*p.exp)&&spread(p)>=5),idx=new Map(use.map((p,i)=>[p.id,i]));if(use.length<4)return null;
   const kf=[];let lc=null,lr=null,ls=null;
   for(const F of fr){const Cc=fhC(F);if(!lc||V.len(V.sub(Cc,lc))>6||rotAng(F.R,lr)>2.5*DEG||(F.sheet&&(!ls||V.len(V.sub(Cc,ls))>6))){kf.push(F);lc=Cc;lr=F.R;if(F.sheet)ls=Cc;}}
-  const KF=kf.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const p=fhProj(F,use[j].X,f,cx,cy);if(Math.hypot(p[0]-q[1],p[1]-q[2])<4)o.push([j,q[1],q[2]]);}return{R:F.R,t:F.t,o,s:F.sheet};});
-  const ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,20);
-  use.forEach((p,j)=>{p.X=ba.Xs[j];});FH.map=use;
+  const KF=kf.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const pj=fhProj(F,use[j].X,f,cx,cy);if(Math.hypot(pj[0]-q[1],pj[1]-q[2])<4)o.push([j,q[1],q[2]]);}return{R:F.R,t:F.t,o,s:F.sheet};});
+  const ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,20,free);
+  use.forEach((p,j)=>{p.X=ba.Xs[j];});FH.map=use;kf.forEach((F,k)=>{F.R=ba.Rs[k];F.t=ba.ts[k];});
   const resect=(F,it)=>{const X=[],uv=[];for(const o of F.obs){const j=idx.get(o[0]);if(j!=null){X.push(use[j].X);uv.push([o[1],o[2]]);}}const nm=X.length;
     if(F.sheet)for(const q of F.sheet){X.push([q[0],q[1],0]);uv.push([q[2],q[3]]);}
     if(X.length<5)return null;const r=fhPnP(F,X,uv,f,cx,cy,it,1.5);F.R=r.R;F.t=r.t;r.nm=nm;return r;};
   let e2=0,n=0,drop=0;const ok=fr.map(F=>{const r=resect(F,8);if(!r)return false;let q=0,k=0;for(let i=0;i<r.nm;i++)if(r.res[i]<3){q+=r.res[i]**2;k++;}e2+=q;n+=k;
     if(F.sheet){let s2=0;for(let i=r.nm;i<r.res.length;i++)s2+=r.res[i]**2;if(Math.sqrt(s2/(r.res.length-r.nm))<1.5&&(!r.nm||k>=0.6*r.nm))return true;}
     return r.nm>=5&&k>=0.6*r.nm;});
+  FH.G=null;const lv=fhLevel(free);
+  if(!free){const p=cbPitch(),G=FH.G;m.fhBoard=[[CB.x0,CB.y0],[CB.x1,CB.y0],[CB.x1,CB.y1],[CB.x0,CB.y1]].map(c=>{const X=[c[0]*p,c[1]*p,0],Y=G?V.mul(m3v(G.Q,V.sub(X,G.X0)),G.s):X;return[Y[0],Y[1]];});}else m.fhBoard=null;
   const Cs=fr.map(F=>fhC(F));
   for(let i=0;i<fr.length;i++){const F=fr[i];let good=ok[i];
     if(good&&i>0&&i<fr.length-1&&ok[i-1]&&ok[i+1]){const mid=V.mul(V.add(Cs[i-1],Cs[i+1]),0.5),span=V.len(V.sub(Cs[i+1],Cs[i-1]));if(V.len(V.sub(Cs[i],mid))>Math.max(10,0.5*span))good=false;}
     if(F.pi>=0){const p=SCN.profiles[F.pi];if(p){if(good)p.pose={R:m3T(F.R),C:Cs[i]};else{p.pose=null;drop++;}}}}
-  return{rms:n?Math.sqrt(e2/n):NaN,kf:kf.length,ba,drop};
+  return{rms:n?Math.sqrt(e2/n):NaN,kf:kf.length,ba,drop,floor:lv?lv.inl:0,scale:lv?lv.s:1,scaleN:lv?lv.sn:0};
 }
 function fhPreview(data){
   const pv=FH.pv,now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
   if(!still&&now-pv.t<150)return;pv.t=now;const o=detOpts();
   pv.dets=detectMarkers(data,R.W,R.H,R.pos?{pos:R.pos,orient:R.posOrient,step:o.step}:null);
-  if(still||now-pv.sT>700){pv.sT=now;const sh=detectSheet(data,R.W,R.H);pv.sh=sh.ok?sh:null;}
+  if(still||now-pv.sT>700){pv.sT=now;const bd=detectRings(data,R.W,R.H);pv.sh=bd.ok?bd:null;}
 }
 function updateFhCoach(){
-  if(!CAL)return coach('coachF','warn','Calibrate first. The printed-sheet calibration suits freehand best.','warn');
+  if(!CAL)return coach('coachF','warn','Calibrate first, on the Creality board.','warn');
   if(!R.W)return coach('coachF','info','Start the camera, or open a video filmed with the torch on.','');
-  if(SCN.busy)return coach('coachF','info','Refining the marker map…','');
-  if(SCN.running&&SCN.meta.mode==='freehand'){const n=FH.map.length,s=FH.state;
-    if(s==='seek')return coach('coachF','info','Point the camera at the printed sheet lying flat beside the object. The whole sheet must be in view.','');
-    if(s==='map')return coach('coachF','info','Sheet locked. Move the phone slowly sideways so the markers can be measured: <b>'+n+'</b> of '+FH_MIN+' mapped.','');
-    if(s==='lost')return coach('coachF','warn','Tracking lost. Go back to markers you already scanned, or show the sheet again.','warn');
+  if(SCN.busy)return coach('coachF','info','Refining the scan…','');
+  if(SCN.running&&SCN.meta.mode==='freehand'){const n=FH.map.length,s=FH.state,I=FH.init,w=I?I.why:'';
+    if(s==='seek')return coach('coachF','info','Aim at a <b>flat area with 8 or more markers</b>, red line on that surface. '+FH.dets.length+' marker'+(FH.dets.length===1?'':'s')+' in view'+(R.camN<8?', no red line':'')+'.','');
+    if(s==='init'){if(w==='flat')return coach('coachF','warn','These markers are not on one flat surface. Start on the table or floor beside the object.','warn');
+      if(w==='laser')return coach('coachF','warn','Keep the red line on the flat surface with the markers, not on the object.','warn');
+      return coach('coachF','right','Markers found. Now <b>slide the phone slowly sideways</b>, about a hand’s width, without tilting it.','');}
+    if(s==='map')return coach('coachF','info','Board found. Move slowly sideways so the markers can be measured: <b>'+n+'</b> of '+FH_MIN+' mapped.','');
+    if(s==='lost')return coach('coachF','warn','Tracking lost. Go back to markers you already scanned and hold still for a moment.','warn');
     return coach('coachF','check','Tracking <b>'+FH.inl+'</b> markers ('+n+' mapped). Sweep the red line over the object and walk around it.','ok');}
   const pv=FH.pv,k=pv.dets?pv.dets.length:0;
-  if(!k)return coach('coachF','warn','No markers seen. Switch the torch on and make sure markers are in view.','warn');
-  coach('coachF',pv.sh?'check':'info',k+' marker'+(k===1?'':'s')+' in view'+(pv.sh?', sheet found':'. Bring the whole sheet into view to start')+'. Then tap <b>Start freehand scan</b>.',pv.sh?'ok':'');
+  if(pv.sh)return coach('coachF','check','Calibration board in view: the scan will start from it. '+k+' markers seen. Tap <b>Start scan</b>.','ok');
+  if(k<8)return coach('coachF',k?'info':'warn',(k?k+' marker'+(k===1?'':'s')+' in view. ':'No markers seen. ')+'Aim at a flat area with 8 or more markers'+(ST.scan.torch?'.':' and switch the torch on.'),k?'':'warn');
+  coach('coachF','check',k+' markers in view. Keep the red line on the flat surface and tap <b>Start scan</b>.','ok');
 }
-async function setTorch(on){
-  const tr=R.track;if(!tr){if(on&&R.src)toast('The torch works with the live camera',true);return;}
+function drawDistBar(g,z){   // working distance: green = the range that was calibrated
+  const c=CAL;if(!c)return;const zc=centerZ(),zr=Array.isArray(c.zr)&&c.zr.length===2?c.zr:[0.75*c.Zc,1.5*c.Zc],lo=Math.log(zr[0]*0.75),hi=Math.log(zr[1]*1.25),bx=z.w-30,bh=116,by=z.h*0.56-bh/2;
+  const yOf=v=>by+bh*(1-clamp((Math.log(v)-lo)/(hi-lo),0,1));
+  g.fillStyle='rgba(14,17,20,.6)';roundRect(g,bx,by,14,bh,6);g.fill();
+  g.fillStyle='rgba(47,191,134,.92)';const y1=yOf(zr[1]),y0=yOf(zr[0]);g.fillRect(bx,y1,14,y0-y1);
+  g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1.5;roundRect(g,bx,by,14,bh,6);g.stroke();
+  if(zc!=null){const y=yOf(zc),okz=zc>=zr[0]&&zc<=zr[1];g.fillStyle=okz?'#fff':'#ffc23d';g.beginPath();g.moveTo(bx-3,y);g.lineTo(bx-13,y-6);g.lineTo(bx-13,y+6);g.closePath();g.fill();
+    if(!okz){g.font='700 12.5px Instrument Sans, sans-serif';const tx=zc<zr[0]?'too close':'too far';g.fillText(tx,bx-18-g.measureText(tx).width,y+4);}}
+}
+function syncTorch(quiet){   // torch only while handheld scanning: it would glare on the calibration board
+  const want=UI.tab==='scan'&&ST.scan.mode==='freehand'&&!!ST.scan.torch;if(want===R.torchOn||!R.track)return;R.torchOn=want;setTorch(want,quiet);
+}
+async function setTorch(on,quiet){
+  const tr=R.track;if(!tr){if(on&&R.src&&!quiet)toast('The torch works with the live camera',true);return;}
   const caps=tr.getCapabilities?tr.getCapabilities():{};
-  if(!caps.torch){if(on)toast('This browser cannot switch the torch. Light the markers with a lamp right next to the phone.',true);return;}
+  if(!caps.torch){if(on&&!quiet)toast('This browser cannot switch the torch. Light the markers with a lamp right next to the phone.',true);return;}
   try{await tr.applyConstraints({advanced:[{torch:!!on}]});}catch(e){toast('Torch failed: '+(e.message||e),true);}
 }
 
@@ -1934,11 +2352,11 @@ function buildModel(){
         X[o+i]=B[0][0]*dx+B[0][1]*dy+B[0][2]*dz;Y[o+i]=B[1][0]*dx+B[1][1]*dy+B[1][2]*dz;Z[o+i]=B[2][0]*dx+B[2][1]*dy+B[2][2]*dz;}
     }
   }else if(fh){
-    const bx=ms.fhCrop&&m.fhBox,zCap=Math.max(450,1.6*(fin(m.cal.Zc)?m.cal.Zc:370)),k=m.fhSc||1,sh=ms.noTable?[-3,210*k+3,-3,297*k+3]:null;   // the sheet lies beside the object: its print only confuses the laser
+    const bx=ms.fhCrop&&m.fhBox,zCap=Math.max(450,1.6*(fin(m.cal.Zc)?m.cal.Zc:370)),bq=ms.noTable&&m.fhBoard?m.fhBoard:null;   // the sheet lies beside the object: its print only confuses the laser
     for(let kk=0;kk<K;kk++){const pr=P[keep[kk]],ps=pr.pose,c=pr.cam,o=kk*nS;if(!ps){camC.push(null);continue;}const Rm=ps.R,Cc=ps.C;camC.push([Cc[0],-Cc[1],-Cc[2]]);
       for(let i=0;i<nS;i++){const x=c[i*3];if(x!==x)continue;const y=c[i*3+1],z=c[i*3+2];if(z>zCap)continue;
         const wx=Rm[0]*x+Rm[1]*y+Rm[2]*z+Cc[0],wy=Rm[3]*x+Rm[4]*y+Rm[5]*z+Cc[1],wz=Rm[6]*x+Rm[7]*y+Rm[8]*z+Cc[2];if(bx&&(wx<bx[0]||wx>bx[1]||wy<bx[2]||wy>bx[3]))continue;
-        if(sh&&wx>sh[0]&&wx<sh[1]&&wy>sh[2]&&wy<sh[3]&&wz>-10)continue;
+        if(bq&&wz>-14&&inQuad(bq,wx,wy,6))continue;
         X[o+i]=wx;Y[o+i]=-wy;Z[o+i]=-wz;}}
   }else{
     const vert=m.orient==='v',dir=+sp.lin||1,Zr=m.cal.Zref;
@@ -2231,6 +2649,7 @@ function setTab(t){
   if(t==='model'){if(SCN.profiles.length&&!MODEL&&!SCN.running)MODEL=buildModel();setView('3d');}
   else if(UI.view==='3d')setView(t==='scan'&&ST.scan.mode==='profile'?'prof':'cam');
   if(t==='scan'){scanButtons();relabel();}
+  syncTorch(true);
   reprocess();drawOverlay();
 }
 function setView(v){
@@ -2259,13 +2678,13 @@ function onBind(p,v){
     if(k==='res'&&R.src==='camera')startCamera($('camSel').value||undefined);
     if(k==='orient'){R.autoOrient=v==='h'?'h':'v';relabel();}
     valLabels();reprocess();}
-  if(a==='rig'){if(k==='Z0'||k==='b')valLabels();calStatus();if(k==='method'){reprocess();drawOverlay();}if(k==='scale')endRuler();}
+  if(a==='rig'){if(k==='Z0'||k==='b')valLabels();calStatus();if(k==='method'){reprocess();drawOverlay();}if(k==='scale')endRuler();if(k==='cbW'&&CBW.poses.length>=4)cbSolveUI();}
   if(a==='man'&&!manLock){manLock=true;const m=ST.man;
     if(k==='theta'||k==='b'||k==='ez'){const t=Math.tan(m.theta*DEG);if(t>1e-6){m.Zc=+(m.b/t+(+m.ez||0)).toFixed(1);syncB('man.Zc');}}
     if(k==='Zc'){const d=m.Zc-(+m.ez||0);if(d>0){m.theta=+(Math.atan(m.b/d)/DEG).toFixed(3);syncB('man.theta');}}
     if(k==='orient')relabel();manLock=false;}
   if(a==='scan'){if(k==='mode'){if(UI.tab==='scan')setView(v==='profile'?'prof':'cam');FH.pv.dets=null;FH.pv.sh=null;reprocess();drawOverlay();}
-    if(k==='torch')setTorch(v);
+    if(k==='torch'||k==='mode')syncTorch(k==='mode');
     if(k==='motion'||k==='mode'){scanButtons();}
     if(['trev','degStep','speed','mmStep','rot','lin','axisZ','axisX','pitch'].includes(k)){if(k==='axisZ'||k==='axisX'||k==='pitch'){if(k==='pitch')ST.scan.axisDir=null;drawOverlay();}if(!SCN.running)scheduleModel();}}
   if(a==='model'){$('vPs').textContent=' '+ST.model.psize;if(k==='psize'||k==='view'||k==='colorH'){if(k==='psize')glDraw();else glUpload();}else scheduleModel();renderModelPane();}
@@ -2298,7 +2717,10 @@ function wire(){
   $('btnSheet').addEventListener('click',()=>saveFile('scanforge_calibration_sheet_A4.pdf',sheetPDF()));
   $('btnPose').addEventListener('click',capturePose);
   $('btnPoseUndo').addEventListener('click',()=>{BW.poses.pop();renderPoses();setRes('boardRes',BW.poses.length?'Last pose removed.':'','');if(BW.poses.length>=3)solveBoardUI();});
-  $('btnGoScan2').addEventListener('click',()=>setTab('scan'));
+  $('btnGoScan2').addEventListener('click',()=>setTab('scan'));$('btnGoScan3').addEventListener('click',()=>setTab('scan'));
+  $('btnCbReset').addEventListener('click',()=>{CBW.poses=[];CBW.cells={};CBW.fEst=0;setRes('cbRes','','');$('cbScore').hidden=true;$('btnGoScan3').hidden=true;renderCbGrid();reprocess();});
+  $('btnCbCap').addEventListener('click',async()=>{if(!R.W)return setRes('cbRes','Start the camera or open a photo of the board first.','bad');
+    try{await new Promise((res,rej)=>{CBW.want={resolve:res,reject:rej};reprocess();setTimeout(()=>{if(CBW.want){CBW.want=null;rej(new Error('No frame arrived.'));}},4000);});}catch(e){setRes('cbRes',e.message,'bad');}});
   qsa('[data-zero]').forEach(b=>b.addEventListener('click',()=>{const z=centerZ();if(!CAL||z==null)return toast('Point the laser at the surface first',true);CAL.Zref=z;store.set('sf.calib',CAL);renderCalTable();toast('Height zero set at '+fx(z,1)+' mm');}));
   $('btnDemo').addEventListener('click',startDemo);$('btnDemo2').addEventListener('click',()=>DEMO.on?exitDemo():startDemo());
   $('btnGoScan').addEventListener('click',()=>{if(DEMO.on)exitDemo();else setTab('scan');});
@@ -2361,7 +2783,7 @@ wire();initBindings();relabel();updateCalChip();renderCalTable();calStatus();ren
 setTab(CAL?'scan':'cal');setCalStep(CAL&&CAL.method==='guided'?4:1);setView('cam');
 if(CAL&&ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(CAL.Zc,1)+' mm)';
 if(inViewer())$('startMsg').textContent='Inside the Claude viewer the camera is blocked: open a recorded video or photos, or host this file on HTTPS for live scanning.';
-window.__SF={ST,R,CW,SCN,PROF,BW,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
+window.__SF={ST,R,CW,SCN,PROF,BW,CBW,fhFloor,fhScale,detectRings,solvePlanar,cbSolveUI,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
 }
 </script>
 </body>
