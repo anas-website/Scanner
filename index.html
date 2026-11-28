@@ -47,6 +47,7 @@ button.chip{cursor:pointer}
 .hud .big small{font-size:15px;font-weight:700;color:#aab2b9;margin-left:3px}
 .hud .dim{color:#aab2b9}
 .rec{position:absolute;left:50%;transform:translateX(-50%);bottom:66px;z-index:5;border-radius:18px;padding:7px 14px;font:700 15px/1 "Sofia Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec.lost::before{background:var(--warn);animation:none}
 .rec::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:8px;vertical-align:1px;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.rec::before{animation:none}}
@@ -374,7 +375,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
   <!-- ===== SCAN ===== -->
   <div class="pane" id="pane-scan" hidden>
     <div class="srcRow"><span id="srcInfo">No source</span><button class="btn sm" type="button" id="btnCam2">Camera</button><label class="btn sm">File<input type="file" id="fileIn2" accept="video/*,image/*" multiple hidden></label></div>
-    <div class="seg" data-bind="scan.mode" role="group" aria-label="Scan mode"><button type="button" data-v="turntable">Turntable</button><button type="button" data-v="linear">Linear</button><button type="button" data-v="profile">Profile</button></div>
+    <div class="seg" data-bind="scan.mode" role="group" aria-label="Scan mode"><button type="button" data-v="turntable">Turntable</button><button type="button" data-v="linear">Linear</button><button type="button" data-v="freehand">Freehand</button><button type="button" data-v="profile">Profile</button></div>
 
     <div data-show="scan.mode=turntable|linear">
       <div class="field"><label>Motion</label><div class="seg sm" data-bind="scan.motion"><button type="button" data-v="cont">Continuous</button><button type="button" data-v="step">Step</button></div></div>
@@ -411,10 +412,27 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       <div class="field"><label>Object moves on screen</label><div class="seg sm" id="linSeg" data-bind="scan.lin"><button type="button" data-v="1">&larr; Left</button><button type="button" data-v="-1">Right &rarr;</button></div></div>
     </div>
 
+    <div data-show="scan.mode=freehand">
+      <div class="pic" data-pic="free"></div>
+      <h3>Freehand with reflective markers</h3>
+      <p class="need">Works like a Creality scanner in marker mode: the shiny markers tell the app where the phone is, so you can walk around the object. Calibrate with the printed sheet first and keep the laser locked to the phone.</p>
+      <ol class="how">
+        <li>Stick the markers in a random pattern (never a grid), 20 to 50&nbsp;mm apart, on the table around the object and on large flat faces of the object.</li>
+        <li>Lay the printed sheet flat on the table beside the object. It sets the true scale and the floor (height&nbsp;0).</li>
+        <li>Switch the torch on so the markers shine white.</li>
+        <li>Tap <b>Start freehand scan</b> with the whole sheet in view. Move the phone slowly sideways until the markers are mapped, then sweep the red line over the object and walk around it. Keep 6 or more markers in view and move slowly, about 5&nbsp;cm a second.</li>
+      </ol>
+      <div class="field"><label for="mkD">Marker size (mm)<small>Diameter of the shiny dot</small></label><input id="mkD" type="number" inputmode="decimal" step="0.5" min="2" max="20" data-bind="scan.mk"></div>
+      <label class="check"><input type="checkbox" data-bind="scan.torch"> Torch on</label>
+      <div class="coach" id="coachF"></div>
+    </div>
+
     <div data-show="scan.mode=turntable|linear">
       <div data-show="scan.motion=step">
         <div class="field"><label for="nStep">Frames averaged per step</label><input id="nStep" type="number" inputmode="numeric" min="1" max="60" data-bind="scan.nStep"></div>
       </div>
+    </div>
+    <div data-show="scan.mode=turntable|linear|freehand">
       <div class="field" id="rateF"><label for="vRate">Video processing speed<small>Slower keeps every frame</small></label><select id="vRate" data-bind="scan.rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option></select></div>
       <div class="scanCtl">
         <button class="btn primary big" type="button" id="btnScan">Start scan</button>
@@ -467,6 +485,8 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
     <div class="field"><label>Smoothing passes</label><div class="seg sm" data-bind="model.smooth"><button type="button" data-v="0">0</button><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button></div></div>
     <label class="check" id="trimF"><input type="checkbox" data-bind="model.trim"> Drop overlap past 360°</label>
     <label class="check" id="drop0F"><input type="checkbox" data-bind="model.drop0"> Set model base to Z = 0</label>
+    <label class="check" id="noTableF" hidden><input type="checkbox" data-bind="model.noTable"> Remove the table and stray specks</label>
+    <label class="check" id="fhCropF" hidden><input type="checkbox" data-bind="model.fhCrop"> Keep only the marker area</label>
     <details id="fixBox"><summary>Correct motion and axis</summary>
       <p class="hint">Fix a wrong speed, direction or axis after scanning: the model rebuilds from the stored profiles.</p>
       <div class="field" data-fix="tt-cont"><label>Time per revolution (s)</label><input type="number" inputmode="decimal" step="0.05" data-bind="scan.trev"></div>
@@ -563,6 +583,28 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
 <text x="58" y="66" text-anchor="middle">phone + laser</text>
 <text x="217" y="210" text-anchor="middle">print at 100 %</text>
 </svg></template>
+<template id="pic-free"><svg viewBox="0 0 320 204" role="img" aria-label="A phone with the laser is moved by hand around an object on a table. Reflective marker dots are stuck on the table around the object and on top of it. The printed sheet lies flat beside the object.">
+<polygon points="12,190 308,190 274,96 46,96" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-width="1.4"/>
+<polygon points="30,182 104,182 110,142 54,142" fill="#fafaf7" stroke="currentColor" stroke-width="1.2"/>
+<g fill="#16181a"><circle cx="46.5" cy="176" r="2.2"/><circle cx="57" cy="176" r="1.3"/><circle cx="67.5" cy="176" r="1.3"/><circle cx="80" cy="176" r="1.3"/><circle cx="90" cy="176" r="1.3"/><circle cx="99.5" cy="176" r="1.3"/>
+<circle cx="50" cy="166" r="1.3"/><circle cx="60" cy="166" r="1.3"/><circle cx="70" cy="166" r="1.3"/><circle cx="81" cy="166" r="1.3"/><circle cx="91" cy="166" r="1.3"/><circle cx="100.5" cy="166" r="1.3"/>
+<circle cx="53" cy="157" r="1.2"/><circle cx="62.5" cy="157" r="1.2"/><circle cx="72" cy="157" r="1.2"/><circle cx="82" cy="157" r="1.2"/><circle cx="91.5" cy="157" r="1.2"/><circle cx="101" cy="157" r="1.2"/>
+<circle cx="56" cy="149" r="1.8"/><circle cx="65" cy="149" r="1.1"/><circle cx="74" cy="149" r="1.1"/><circle cx="84" cy="149" r="1.1"/><circle cx="93" cy="149" r="1.1"/><circle cx="102" cy="149" r="1.8"/></g>
+<path d="M180 128v34a24 7 0 0 0 48 0v-34" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.6"/>
+<ellipse cx="204" cy="128" rx="24" ry="7" fill="currentColor" fill-opacity=".2" stroke="currentColor" stroke-width="1.6"/>
+<g fill="#16181a"><circle cx="140" cy="118" r="3.4"/><circle cx="248" cy="110" r="3.4"/><circle cx="266" cy="150" r="3.6"/><circle cx="148" cy="172" r="3.8"/><circle cx="236" cy="178" r="3.8"/><circle cx="128" cy="146" r="3.6"/><circle cx="286" cy="176" r="3.8"/><circle cx="92" cy="116" r="3.3"/><circle cx="178" cy="104" r="3.2"/><circle cx="216" cy="102" r="3.2"/><circle cx="196" cy="128" r="2.8"/><circle cx="160" cy="138" r="3.6"/></g>
+<g fill="#fff"><circle cx="140" cy="118" r="1.8"/><circle cx="248" cy="110" r="1.8"/><circle cx="266" cy="150" r="1.9"/><circle cx="148" cy="172" r="2"/><circle cx="236" cy="178" r="2"/><circle cx="128" cy="146" r="1.9"/><circle cx="286" cy="176" r="2"/><circle cx="92" cy="116" r="1.7"/><circle cx="178" cy="104" r="1.7"/><circle cx="216" cy="102" r="1.7"/><circle cx="196" cy="128" r="1.5"/><circle cx="160" cy="138" r="1.9"/></g>
+<path d="M140 160A66 34 0 1 1 270 160" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4"/>
+<polygon points="263,153 277,153 270,166" fill="currentColor"/>
+<polygon points="262,60 213,121 209,166" fill="#ff4a1c" fill-opacity=".13"/>
+<path d="M213 121 210 166" stroke="#ff4a1c" stroke-width="2.6"/>
+<g transform="rotate(32 266 44)"><rect x="257" y="14" width="18" height="58" rx="4" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="1.6"/><rect x="261" y="56" width="10" height="8" rx="1.5" fill="#ff4a1c"/></g>
+<text x="238" y="20" text-anchor="end">phone + laser</text>
+<text x="238" y="35" text-anchor="end">in your hand</text>
+<text x="70" y="200" text-anchor="middle">sheet, lying flat</text>
+<text x="118" y="104" text-anchor="middle">markers</text>
+<text x="204" y="94" text-anchor="middle">walk around</text>
+</svg></template>
 <template id="pic-done"><svg viewBox="0 0 320 126" role="img" aria-label="A green tick next to a phone that reads the wall distance in millimetres.">
 <circle cx="104" cy="63" r="44" fill="#2fbf86" fill-opacity=".14" stroke="#2fbf86" stroke-width="3"/><path d="M83 64l14 14 28-29" fill="none" stroke="#2fbf86" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="178" y="8" width="70" height="110" rx="13" fill="#0e1114" stroke="currentColor" stroke-width="2"/><rect x="185" y="17" width="56" height="92" rx="7" fill="#262c31"/>
@@ -588,8 +630,8 @@ const DEF={
   det:{orient:'auto',k:0.8,thr:60,maxW:40,step:2,crop0:0,crop1:100,zMin:60,zMax:2000,jump:6,proc:1280,res:'1280'},
   rig:{method:'guided',side:1,b:100,Z0:370,ez:0,nAvg:15,T:30,Tback:false,ruler:100,fov:41,feq:26,scale:'block',ab:170},
   man:{orient:'v',side:1,b:100,theta:15.12,Zc:370,ez:0,fov:41},
-  scan:{mode:'turntable',motion:'cont',trev:20,degStep:2,nStep:5,rot:1,stop360:true,minDeg:0.5,speed:5,mmStep:1,lin:1,minMM:0.25,axisZ:null,axisX:0,axisY:0,axisDir:null,pitch:0,pinD:6,profAvg:10,rate:0.5},
-  model:{view:'points',psize:2,colorH:true,cutLo:0,cutHi:0,rMax:150,outl:0,smooth:0,trim:true,detail:'m',drop0:true}
+  scan:{mode:'turntable',motion:'cont',trev:20,degStep:2,nStep:5,rot:1,stop360:true,minDeg:0.5,speed:5,mmStep:1,lin:1,minMM:0.25,axisZ:null,axisX:0,axisY:0,axisDir:null,pitch:0,pinD:6,profAvg:10,rate:0.5,mk:6,torch:false},
+  model:{view:'points',psize:2,colorH:true,cutLo:0,cutHi:0,rMax:150,outl:0,smooth:0,trim:true,detail:'m',drop0:true,noTable:true,fhCrop:true}
 };
 function merge(d,s){const o={};for(const k in d){const dv=d[k],sv=s?s[k]:undefined;o[k]=(dv&&typeof dv==='object'&&!Array.isArray(dv))?merge(dv,sv||{}):(sv!==undefined?sv:dv);}return o;}
 const ST=merge(DEF,store.get('sf.settings',{}));
@@ -894,7 +936,9 @@ function processData(data,t){
   if(R.collect){const c=R.collect;if(c.orient==null){c.orient=orient;c.len=R.pos.length;}
     if(orient===c.orient&&R.pos.length===c.len){c.frames.push(R.pos.slice());if(c.frames.length>=c.n){R.collect=null;clearTimeout(c.to);c.frames.orient=c.orient;c.resolve(c.frames);}}}
   if(UI.tab==='cal'&&ST.rig.method==='board')sheetFrame(data);
-  if(SCN.running&&SCN.meta.motion==='cont')scanFrame(t);
+  if(SCN.running&&SCN.meta.mode==='freehand')freehandFrame(data,t);
+  else if(SCN.running&&SCN.meta.motion==='cont')scanFrame(t);
+  else if(!SCN.running&&UI.tab==='scan'&&ST.scan.mode==='freehand')fhPreview(data);
   uiFrame();
 }
 function collectFrames(n){
@@ -949,7 +993,7 @@ async function startCamera(deviceId){
   await waitDims(vid,'loadedmetadata');
   R.src='camera';setFrameSize(vid.videoWidth,vid.videoHeight);
   $('startPane').hidden=true;msg.textContent='';
-  startLoop();listCameras();buildCamControls();setView('cam');
+  startLoop();listCameras();buildCamControls();setView('cam');if(ST.scan.torch)setTorch(true);
   if(R.track)R.track.addEventListener('ended',()=>{if(R.src==='camera'){toast('Camera stopped',true);updateSrcInfo();}});
 }
 async function openFiles(fl){
@@ -1061,915 +1105,19 @@ function drawOverlay(){
   // turntable axis
   if(UI.tab==='scan'&&ST.scan.mode==='turntable'&&CAL&&!CW.ruler.on){const ax=axisInfo(CAL,ST.scan);g.strokeStyle='rgba(255,90,200,.85)';g.lineWidth=1.4;g.setLineDash([3,5]);g.beginPath();let first=true;
     for(let t=-250;t<=250;t+=25){const P=V.add(ax.A,V.mul(ax.up,-t));if(P[2]<20)continue;const q=projP(P,CAL,R.W,R.H);if(first){g.moveTo(X(q[0]),Y(q[1]));first=false;}else g.lineTo(X(q[0]),Y(q[1]));}g.stroke();g.setLineDash([]);}
+  // freehand: sheet outline from the tracked pose, markers (green tracked, amber being measured, white new)
+  if(UI.tab==='scan'&&ST.scan.mode==='freehand'&&!CW.ruler.on){
+    const run=SCN.running&&SCN.meta&&SCN.meta.mode==='freehand',ds=run?FH.dets:FH.pv.dets,mst=run?FH.mstat:null,corn=[[0,0],[210,0],[210,297],[0,297]];
+    g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.3;
+    if(run&&FH.good&&FH.pose){const f=SCN.meta.cal.fRel*R.W,k=FH.sc,qs=corn.map(c=>fhProj(FH.pose,[c[0]*k,c[1]*k,0],f,R.W/2,R.H/2));
+      if(qs.every(q=>q[2]>20)){g.beginPath();qs.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.closePath();g.stroke();}}
+    else if(!run&&FH.pv.sh){const Hm=FH.pv.sh.H;g.beginPath();corn.forEach((c,i)=>{const q=applyH(Hm,c[0],c[1]);if(i)g.lineTo(X(q[0]),Y(q[1]));else g.moveTo(X(q[0]),Y(q[1]));});g.closePath();g.stroke();}
+    if(ds){g.lineWidth=2;for(let k=0;k<ds.length;k++){const q=ds[k],s=mst?mst[k]:0;g.strokeStyle=s===2?'#3ee6a1':s===1?'#ffc23d':'rgba(255,255,255,.95)';g.beginPath();g.arc(X(q.u),Y(q.v),Math.max(6,q.r*m.sc+4),0,7);g.stroke();}}
+  }
   // ruler markers
   if(CW.ruler.on){const mk=CW.ruler.m;g.strokeStyle='#ffc23d';g.lineWidth=1.5;g.beginPath();g.moveTo(X(mk[0][0]),Y(mk[0][1]));g.lineTo(X(mk[1][0]),Y(mk[1][1]));g.stroke();
     mk.forEach((q,i)=>{const x=X(q[0]),y=Y(q[1]);g.strokeStyle='#ffc23d';g.lineWidth=2;g.beginPath();g.arc(x,y,16,0,7);g.stroke();g.beginPath();g.moveTo(x-24,y);g.lineTo(x+24,y);g.moveTo(x,y-24);g.lineTo(x,y+24);g.lineWidth=1;g.stroke();g.fillStyle='#ffc23d';g.font='600 13px Instrument Sans, sans-serif';g.fillText(i?'B':'A',x+18,y-18);});
     const d=Math.hypot(mk[1][0]-mk[0][0],mk[1][1]-mk[0][1]);g.fillStyle='#fff';g.font='700 14px Instrument Sans, sans-serif';g.fillText(fx(d,1)+' px',X((mk[0][0]+mk[1][0])/2)+8,Y((mk[0][1]+mk[1][1])/2)-8);}
 }
 function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
-function arrow(g,x1,y1,x2,y2,col){const a=Math.atan2(y2-y1,x2-x1),h=12;g.strokeStyle=col;g.fillStyle=col;g.lineWidth=3;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2-Math.cos(a)*h*0.7,y2-Math.sin(a)*h*0.7);g.stroke();g.beginPath();g.moveTo(x2,y2);g.lineTo(x2-h*Math.cos(a-0.5),y2-h*Math.sin(a-0.5));g.lineTo(x2-h*Math.cos(a+0.5),y2-h*Math.sin(a+0.5));g.closePath();g.fill();g.lineCap='butt';}
-function centerZ(){
-  if(!R.hasCam||!R.camN||!R.pos)return null;const n=R.pos.length,a=Math.floor(n*0.42),b=Math.ceil(n*0.58),zs=[];
-  for(let i=a;i<b;i++){const z=R.cam[i*3+2];if(z===z)zs.push(z);}
-  if(zs.length<3){zs.length=0;for(let i=0;i<n;i++){const z=R.cam[i*3+2];if(z===z)zs.push(z);}}
-  return zs.length?median(zs):null;
-}
-function uiFrame(force){
-  drawOverlay();
-  if(UI.view==='prof')drawProfile();
-  const now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
-  if(!force&&!still&&now-UI.txtT<120)return;UI.txtT=now;
-  const hud=$('hud');hud.hidden=!R.W||UI.view!=='cam'||CW.ruler.on;
-  const z=centerZ();
-  if(CAL&&R.hasCam){$('hudBig').innerHTML=z!=null?fx(z,1)+'<small>mm</small>':'–';const hh=z!=null?CAL.Zref-z:0;$('hudL1').textContent=z!=null?'Height '+(Math.abs(hh)<0.05?'0.0':(hh>0?'+':'')+fx(hh,1))+' mm':'No line in range';}
-  else{$('hudBig').innerHTML=R.validN+'<small>pts</small>';$('hudL1').textContent=CAL?'Calibrated for a '+(CAL.orient==='v'?'vertical':'horizontal')+' line':'Not calibrated';}
-  $('hudL2').textContent=(R.posOrient==='v'?'Vertical':'Horizontal')+' line · '+R.validN+' pts'+(R.src==='camera'?' · '+Math.round(R.fps)+' fps':'');
-  const lz=z!=null?fx(z,1)+' mm':'–';$('liveZ').textContent=lz;$('liveZm').textContent=lz;
-  if(UI.tab==='cal'&&UI.calStep===2)updateAlignMeters();
-  if(UI.tab==='cal'&&UI.calStep===3){const lb=liveBlock();R.blockMask=lb?lb.mask:null;updateBlockCoach(lb);}
-  if(UI.tab==='cal'&&ST.rig.method==='board'){updateBoardCoach();$('liveZb').textContent=lz;}
-  if(SCN.running)updateRec();
-}
-function setMeter(id,txt,state){const el=$(id);el.className='meter '+(state||'');el.querySelector('b').textContent=txt;}
-const ICO={right:'<path d="M4 12h15M13 6l6 6-6 6"/>',left:'<path d="M20 12H5M11 6l-6 6 6 6"/>',up:'<path d="M12 20V5M6 11l6-6 6 6"/>',down:'<path d="M12 4v15M6 13l6 6 6-6"/>',
-  cw:'<path d="M17.3 17.3A7.5 7.5 0 1 1 17.3 6.7"/><path d="M12.35 6 17.3 6.7 16.6 1.75"/>',ccw:'<path d="M6.7 17.3A7.5 7.5 0 1 0 6.7 6.7"/><path d="M11.65 6 6.7 6.7 7.4 1.75"/>',
-  check:'<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/>',warn:'<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/>',info:'<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.6v.3"/>'};
-function coach(id,ico,html,cls){const el=$(id);if(!el)return;const k=ico+'|'+html+'|'+cls;if(el.dataset.k===k)return;el.dataset.k=k;el.className='coach'+(cls?' '+cls:'');el.innerHTML='<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">'+ICO[ico]+'</svg><span>'+html+'</span>';}
-function updateAlignMeters(){
-  R.align=null;
-  if(!R.W||!R.pos){coach('coach2','info','Start the camera, or tap <b>Try demo</b> to practise first.','');['mOff','mTilt','mCov'].forEach(id=>setMeter(id,'–',''));return;}
-  const o=detOpts(),vert=o.orient==='v',S=[],P=[];
-  for(let i=0;i<R.pos.length;i++){const v=R.pos[i];if(v===v){S.push(i*o.step+0.5);P.push(v+0.5);}}
-  const L=vert?R.H:R.W,nIn=Math.max(1,Math.round((o.crop1-o.crop0)/100*L/o.step)),cov=S.length/nIn;
-  setMeter('mCov',Math.round(Math.min(1,cov)*100)+' %',cov>0.6?'ok':cov>0.25?'warn':'bad');
-  if(S.length<20){setMeter('mOff','–','bad');setMeter('mTilt','–','bad');coach('coach2','warn','No laser line found. Switch the laser on, point it at the wall and dim the room.','warn');return;}
-  const f=fitLine2(S,P),centre=(vert?R.W:R.H)/2,pos=f.a+f.b*(L/2),off=pos-centre,tilt=Math.atan(f.b)/DEG,ok=Math.abs(off)<=3&&Math.abs(tilt)<=0.5;
-  R.align={orient:o.orient,off,tilt,ok,pos};
-  setMeter('mOff',(off>=0?'+':'')+fx(off,1)+' px',Math.abs(off)<=3?'ok':Math.abs(off)<=15?'warn':'bad');
-  setMeter('mTilt',(tilt>=0?'+':'')+fx(tilt,2)+'°',Math.abs(tilt)<=0.5?'ok':Math.abs(tilt)<=2?'warn':'bad');
-  const wavy=f.rms>1.2?' The line looks wavy: use a flatter wall.':'';
-  if(ok)coach('coach2','check','Perfect. Hold still and tap <b>Capture</b>.'+wavy,'ok');
-  else if(Math.abs(off)>3){const d=vert?(off<0?'right':'left'):(off<0?'down':'up');coach('coach2',d,'Move the red line <b>'+d+'</b> onto the dashed line: '+fx(Math.abs(off),0)+' px to go'+(DEMO.on?' (use <b>Aim</b> on the picture)':'')+'.'+wavy,'');}
-  else{const cw=vert?tilt>0:tilt<0;coach('coach2',cw?'cw':'ccw','Nearly there. Turn the laser a little <b>'+(cw?'clockwise':'anticlockwise')+'</b> so the two lines run parallel'+(DEMO.on?' (use <b>Turn</b> on the picture)':'')+'.'+wavy,'');}
-}
-function liveBlock(){
-  if(!CW.ref||!R.pos||R.posOrient!==CW.ref.orient||R.W!==CW.ref.W||R.H!==CW.ref.H)return null;
-  const f=CW.ref.fit,st=detOpts().step,thr=Math.max(3,4*f.rms),p=R.pos,mask=new Uint8Array(p.length);let pos=0,neg=0,valid=0;
-  for(let i=0;i<p.length;i++){const v=p[i];if(v!==v)continue;valid++;const sv=i*st+0.5,d=v+0.5-(f.a+f.b*sv);if(d>thr){mask[i]=1;pos++;}else if(d<-thr){mask[i]=2;neg++;}}
-  const keep=pos>=neg?1:2;for(let i=0;i<mask.length;i++)if(mask[i]&&mask[i]!==keep)mask[i]=0;
-  const n=Math.max(pos,neg);return{n,valid,mask,ok:n>=Math.max(20,valid*0.08)};
-}
-function updateBlockCoach(lb){
-  if(!CW.ref)return coach('coach3','info','Capture the wall in step 2 first.','');
-  if(!R.W)return coach('coach3','info','Start the camera, or tap <b>Try demo</b>, to see the line.','');
-  if(lb&&lb.ok)return coach('coach3','check','Block seen: the line jumped on '+lb.n+' rows (yellow). Check the thickness, then tap <b>Capture</b>.','ok');
-  coach('coach3','info',DEMO.on?'Tap <b>Block</b> on the picture to hold a 30&nbsp;mm block against the wall.':'Hold the block flat against the wall over the lower half of the line. The line should jump sideways on it.','');
-}
-function updateRec(){
-  const m=SCN.meta,el=$('rec');el.hidden=false;let q='';
-  if(m.motion==='cont'&&SCN.t0!=null&&SCN.profiles.length){const t=SCN.profiles[SCN.profiles.length-1].t;q=m.mode==='turntable'?fx(t*360/ST.scan.trev,1)+'°':fx(t*ST.scan.speed,1)+' mm';}
-  else if(m.motion==='step')q='step '+SCN.k;
-  el.textContent=(q?q+' · ':'')+SCN.profiles.length+' profiles';
-}
-
-/* ================= toast ================= */
-let toastT=0;
-function toast(msg,err){const t=$('toast');t.textContent=msg;t.className='toast on'+(err?' err':'');clearTimeout(toastT);toastT=setTimeout(()=>{t.className='toast'+(err?' err':'');},err?4200:2400);}
-
-/* ================= calibration UI ================= */
-function setCalStep(n){UI.calStep=n;qsa('#pane-cal .wiz').forEach(el=>el.classList.toggle('active',+el.dataset.step===n));if(n!==3)endRuler();R.blockMask=null;calStatus();
-  if(n===2)updateAlignMeters();if(n===3)updateBlockCoach(liveBlock());if(n===4)renderDone();const pn=$('pane-cal');if(pn)pn.scrollTop=0;uiFrame(true);}
-function calStatus(){
-  const scale=!!(CW.block||CW.fRel.ruler||CW.fRel.fov),g=!!(CAL&&CAL.method==='guided'),done=[!!CW.ref||g,!!CW.ref||g,(scale&&!!CW.ref)||g,g];
-  qsa('#calDots li').forEach((li,i)=>{li.classList.toggle('active',UI.calStep===i+1);li.classList.toggle('done',done[i]&&UI.calStep!==i+1);});
-  const dm=$('btnDemo2');if(dm)dm.textContent=DEMO.on?'Exit demo':'Try demo';
-}
-function renderDone(){
-  const c=CAL&&CAL.method==='guided'?CAL:null;
-  $('doneTitle').textContent=!c?'Not calibrated yet':DEMO.on?'Demo calibrated':'Calibrated';
-  $('doneAcc').textContent=c?'Expected accuracy about ±'+fx(c.sens*0.15,2)+' mm at '+fx(c.Zref,0)+' mm ('+fx(c.sens,2)+' mm per pixel).':'Finish steps 2 and 3 first.';
-  $('doneText').textContent=DEMO.on?'That is the whole routine. Exit the demo and do the same with your phone and laser.':'Check it: hold the phone at another distance and compare the reading with a tape measure.';
-  const b=$('btnGoScan');b.textContent=DEMO.on?'Exit demo':'Start scanning';b.disabled=!c&&!DEMO.on;
-}
-async function captureRef(){
-  const btn=$('btnRef');btn.disabled=true;btn.textContent='Capturing…';
-  try{
-    endRuler();
-    const frames=await collectFrames(liveSrc()?+ST.rig.nAvg||15:1),p=medianProfiles(frames),o=detOpts(),S=[],P=[];
-    o.orient=frames.orient||o.orient;
-    for(let i=0;i<p.length;i++)if(p[i]===p[i]){S.push(i*o.step+0.5);P.push(p[i]+0.5);}
-    if(S.length<30)throw new Error('Line found on only '+S.length+' rows. Check the laser and lighting.');
-    const fit=fitLine2(S,P);
-    CW.ref={orient:o.orient,W:R.W,H:R.H,step:o.step,s:Float64Array.from(S),p:Float64Array.from(P),fit,Z0:+ST.rig.Z0};
-    CW.block=null;
-    const L=o.orient==='v'?R.H:R.W,off=fit.a+fit.b*L/2-(o.orient==='v'?R.W:R.H)/2;
-    setRes('refRes','Captured '+fit.n+' rows of a '+(o.orient==='v'?'vertical':'horizontal')+' line · offset '+fx(off,1)+' px · tilt '+fx(Math.atan(fit.b)/DEG,2)+'° · straightness '+fx(fit.rms,2)+' px RMS','ok');
-    if(Math.abs(off)>15)setRes('refRes',$('refRes').textContent+'. The line is off-centre: fine for depth, but the turntable axis default assumes it is centred.','warn');
-    trySolve();setCalStep(3);
-  }catch(e){setRes('refRes',e.message,'bad');}
-  btn.disabled=false;btn.textContent='Capture';calStatus();
-}
-async function captureBlock(){
-  const btn=$('btnBlock');
-  if(!CW.ref)return setRes('blockRes','Capture the reference wall first (step 2).','bad');
-  if(R.W!==CW.ref.W||R.H!==CW.ref.H)return setRes('blockRes','The frame size changed since the reference. Capture the reference again.','bad');
-  btn.disabled=true;btn.textContent='Capturing…';
-  try{
-    const frames=await collectFrames(liveSrc()?+ST.rig.nAvg||15:1),p=medianProfiles(frames),f=CW.ref.fit,st=detOpts().step,D=[],S=[],P=[];
-    let valid=0;
-    for(let i=0;i<p.length;i++)if(p[i]===p[i]){valid++;const s=i*st+0.5,pp=p[i]+0.5;S.push(s);P.push(pp);D.push(pp-(f.a+f.b*s));}
-    const thr=Math.max(3,4*f.rms),cand=D.map((d,i)=>i).filter(i=>Math.abs(D[i])>thr);
-    if(cand.length<Math.max(20,valid*0.08))throw new Error('The line did not move ('+cand.length+' rows shifted). Put the block in the laser line, or check the thickness.');
-    const pos=cand.filter(i=>D[i]>0).length,sg=pos*2>=cand.length?1:-1,ss=cand.filter(i=>sgn(D[i])===sg),m=median(ss.map(i=>D[i]));
-    const keep=ss.filter(i=>Math.abs(D[i]-m)<=Math.max(2,0.12*Math.abs(m)));
-    if(keep.length<15)throw new Error('The shifted part of the line is too short or uneven. Use a flatter block that covers more of the line.');
-    const T=(+ST.rig.T)*(ST.rig.Tback?-1:1);
-    if(!(Math.abs(T)>0.5))throw new Error('Enter the block thickness.');
-    CW.block={s:Float64Array.from(keep.map(i=>S[i])),p:Float64Array.from(keep.map(i=>P[i])),m:median(keep.map(i=>D[i])),T,n:keep.length};
-    setRes('blockRes','Block found on '+keep.length+' rows · line shift '+fx(CW.block.m,1)+' px','ok');
-    trySolve();if(CAL&&CAL.method==='guided')setCalStep(4);
-  }catch(e){setRes('blockRes',e.message,'bad');}
-  btn.disabled=false;btn.textContent='Capture';calStatus();
-}
-function trySolve(){
-  if(!CW.ref)return;
-  const fRel=CW.fRel.ruler||CW.fRel.fov||null,fSrc=CW.fRel.ruler?'ruler':CW.fRel.fov?CW.fSrc:'';
-  if(!fRel&&!CW.block){renderCalTable();return;}
-  try{
-    const cal=solveGuided({ref:CW.ref,block:CW.block,fRel,fSrc,Z0:+ST.rig.Z0,b:+ST.rig.b,ez:+ST.rig.ez||0,side:+ST.rig.side||1});
-    if(cal.side!==(+ST.rig.side||1)){ST.rig.side=cal.side;syncAll();}
-    applyCal(cal);CW.err='';
-  }catch(e){CW.err=e.message;toast(e.message,true);}
-  renderCalTable();calStatus();renderDone();
-}
-function applyCal(cal){CAL=cal;if(!DEMO.on)store.set('sf.calib',cal);checkAspect();updateCalChip();if(ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(cal.Zc,1)+' mm)';reprocess();}
-function calRows(c){
-  if(!c)return'';const W=c.W,H=c.H,f=c.fRel*W,fovW=2*Math.atan(W/2/f)/DEG,fovH=2*Math.atan(H/2/f)/DEG;
-  const rows=[['Line',c.orient==='v'?'vertical':'horizontal'],['Laser side',sideName(c.orient,c.side)],['Focal length',fx(f,1)+' px @ '+W+'×'+H],['FOV width × height',fx(fovW,1)+'° × '+fx(fovH,1)+'°'],['Scale from',c.fSrc||'–'],
-    ['Laser angle θ',fx(c.theta,2)+'°'],['Crossing distance',fx(c.Zc,1)+' mm'],['Effective baseline',fx(Math.abs(c.bEff),1)+' mm'],['Depth per pixel @ '+fx(c.Zref,0)+' mm',fx(c.sens,3)+' mm'],['Expected noise (0.15 px)','±'+fx(c.sens*0.15,2)+' mm']];
-  if(fin(c.rmsRef))rows.push(['Wall fit RMS',fx(c.rmsRef,2)+' mm']);
-  if(fin(c.rmsBlock))rows.push(['Block fit RMS',fx(c.rmsBlock,2)+' mm']);
-  return rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('');
-}
-function renderCalTable(){
-  const c=CAL&&CAL.method==='guided'?CAL:null;$('calTable').innerHTML=calRows(c);
-  $('calNotes').textContent=CW.err?CW.err:c?((c.notes||[]).join(' ')+' Check: hold a known distance or block and compare with the live reading.').trim():'Finish steps 2 and 3.';
-  $('manTable').innerHTML=CAL&&CAL.method==='manual'?calRows(CAL):'';
-  $('boardTable').innerHTML=CAL&&CAL.method==='board'?calRows(CAL)+'<tr><td>Dot fit</td><td>'+fx(CAL.rmsRepro,2)+' px</td></tr><tr><td>Laser plane fit</td><td>'+fx(CAL.rmsLaser,2)+' mm</td></tr>':'';
-}
-function setRes(id,msg,cls){const el=$(id);el.textContent=msg;el.className='res'+(cls?' '+cls:'');}
-function updateCalChip(){const ch=$('calChip');if(CAL){ch.textContent=CAL.method==='manual'?'Manual cal.':'Calibrated';ch.title=fx(CAL.sens,2)+' mm depth per pixel';ch.className='chip ok';}else{ch.textContent='Not calibrated';ch.className='chip bad';}}
-// ruler
-function startRuler(){
-  if(!R.W)return setRes('rulerRes','Start the camera or open a photo first.','bad');
-  if(!CW.ref)return setRes('rulerRes','Capture the reference wall first (step 2).','bad');
-  const fr=document.createElement('canvas');fr.width=R.W;fr.height=R.H;fr.getContext('2d').drawImage(srcEl(),0,0,R.W,R.H);R.frozen=fr;
-  CW.ruler.on=true;if(!CW.ruler.m[0][0]&&!CW.ruler.m[1][0])CW.ruler.m=[[R.W*0.3,R.H*0.5],[R.W*0.7,R.H*0.5]];
-  $('btnRulerOk').disabled=false;$('btnFreeze').textContent='Unfreeze';setRes('rulerRes','Drag A and B onto the two marks. The loupe shows the detail.','');uiFrame(true);
-}
-function endRuler(){if(!CW.ruler.on)return;CW.ruler.on=false;R.frozen=null;$('btnRulerOk').disabled=true;$('btnFreeze').textContent='Freeze frame';$('loupe').hidden=true;uiFrame(true);}
-function useRuler(){
-  const m=CW.ruler.m,d=Math.hypot(m[1][0]-m[0][0],m[1][1]-m[0][1]),L=+ST.rig.ruler;
-  if(!(L>0)||d<20)return setRes('rulerRes','Markers too close, or no length entered.','bad');
-  CW.fRel.ruler=(d*(+ST.rig.Z0)/L)/R.W;endRuler();
-  setRes('rulerRes','Scale set: '+fx(d/L,3)+' px/mm at '+fx(ST.rig.Z0,0)+' mm, focal '+fx(CW.fRel.ruler*R.W,1)+' px','ok');
-  trySolve();if(CAL)setCalStep(4);
-}
-function useFov(feq){
-  if(!CW.ref)return setRes('fovRes','Capture the reference wall first (step 2).','bad');
-  const W=CW.ref.W,H=CW.ref.H;
-  if(feq){const fe=+ST.rig.feq;if(!(fe>5))return setRes('fovRes','Enter a focal length.','bad');CW.fRel.fov=(Math.max(W,H)*fe/34.62)/W;CW.fSrc='35 mm-eq '+fe+' mm';}
-  else{const fv=+ST.rig.fov;if(!(fv>5&&fv<170))return setRes('fovRes','Enter an FOV between 5° and 170°.','bad');CW.fRel.fov=0.5/Math.tan(fv*DEG/2);CW.fSrc='FOV '+fv+'°';}
-  setRes('fovRes','Lens scale set: focal '+fx(CW.fRel.fov*W,1)+' px','ok');trySolve();if(CAL)setCalStep(4);
-}
-function imgPt(e){const cv=$('ovl'),m=viewMap(cv);return[clamp((e.clientX-m.r.left-m.ox)/m.sc,0,R.W),clamp((e.clientY-m.r.top-m.oy)/m.sc,0,R.H)];}
-function drawLoupe(q,e){
-  const lp=$('loupe'),cv=$('ovl'),r=cv.getBoundingClientRect(),g=lp.getContext('2d'),sz=lp.width,src=R.frozen||pcan,w=60;
-  g.save();g.clearRect(0,0,sz,sz);g.beginPath();g.arc(sz/2,sz/2,sz/2,0,7);g.clip();g.imageSmoothingEnabled=false;
-  g.fillStyle='#000';g.fillRect(0,0,sz,sz);g.drawImage(src,q[0]-w/2,q[1]-w/2,w,w,0,0,sz,sz);
-  g.strokeStyle='#ffc23d';g.lineWidth=2;g.beginPath();g.moveTo(sz/2,0);g.lineTo(sz/2,sz);g.moveTo(0,sz/2);g.lineTo(sz,sz/2);g.stroke();g.restore();
-  let x=e.clientX-r.left-60,y=e.clientY-r.top-150;if(y<4)y=e.clientY-r.top+40;lp.style.left=clamp(x,4,r.width-124)+'px';lp.style.top=clamp(y,4,r.height-124)+'px';lp.hidden=false;
-}
-
-/* ================= printed-sheet calibration ================= */
-const SHEET={w:210,h:297,cols:[20,45,70,140,165,190],rows:[25,50,75,100,125,150,175,200,225,250,275],r:4,R:7,dots:[]};
-for(const y of SHEET.rows)for(const x of SHEET.cols)SHEET.dots.push({x,y,big:(x===20&&y===25)||(x===190&&y===25)||(x===20&&y===275)});
-const BW={poses:[],last:0,want:null};
-const POSES=['Straight on','Tilted left','Tilted right','Top tilted back','Bottom tilted back','Closer, tilted'];
-function eigSymN(A,n){
-  const a=Float64Array.from(A),v=new Float64Array(n*n);for(let i=0;i<n;i++)v[i*n+i]=1;
-  let sc=0;for(let i=0;i<n*n;i++)sc+=a[i]*a[i];
-  for(let sw=0;sw<120;sw++){let off=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++)off+=a[p*n+q]**2;if(off<=1e-30*sc)break;
-    for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){const apq=a[p*n+q];if(apq===0)continue;
-      const th=(a[q*n+q]-a[p*n+p])/(2*apq),t=(th>=0?1:-1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),sn=t*c;
-      for(let k=0;k<n;k++){const x=a[k*n+p],y=a[k*n+q];a[k*n+p]=c*x-sn*y;a[k*n+q]=sn*x+c*y;}
-      for(let k=0;k<n;k++){const x=a[p*n+k],y=a[q*n+k];a[p*n+k]=c*x-sn*y;a[q*n+k]=sn*x+c*y;}
-      for(let k=0;k<n;k++){const x=v[k*n+p],y=v[k*n+q];v[k*n+p]=c*x-sn*y;v[k*n+q]=sn*x+c*y;}}}
-  return{vals:Array.from({length:n},(_,i)=>a[i*n+i]),vec:i=>Array.from({length:n},(_,k)=>v[k*n+i])};
-}
-function m3mul(A,B){const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return C;}
-function m3inv(m){const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C;return[A/det,-(b*i-c*h)/det,(b*f-c*e)/det,B/det,(a*i-c*g)/det,-(a*f-c*d)/det,C/det,-(a*h-b*g)/det,(a*e-b*d)/det];}
-function applyH(H,x,y){const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w];}
-function normT(P){let mx=0,my=0;for(const q of P){mx+=q[0];my+=q[1];}mx/=P.length;my/=P.length;let d=0;for(const q of P)d+=Math.hypot(q[0]-mx,q[1]-my);d/=P.length;const k=Math.SQRT2/(d||1);return[k,0,-k*mx,0,k,-k*my,0,0,1];}
-function homography(src,dst){
-  const Ts=normT(src),Td=normT(dst),M=new Float64Array(81);
-  for(let k=0;k<src.length;k++){const[x,y]=applyH(Ts,src[k][0],src[k][1]),[u,v]=applyH(Td,dst[k][0],dst[k][1]),r1=[-x,-y,-1,0,0,0,u*x,u*y,u],r2=[0,0,0,-x,-y,-1,v*x,v*y,v];
-    for(let i=0;i<9;i++)for(let j=0;j<9;j++)M[i*9+j]+=r1[i]*r1[j]+r2[i]*r2[j];}
-  const e=eigSymN(M,9);let mi=0;for(let i=1;i<9;i++)if(e.vals[i]<e.vals[mi])mi=i;
-  const H=m3mul(m3inv(Td),m3mul(e.vec(mi),Ts)),k=H[8]||1;return H.map(x=>x/k);
-}
-function detectSheet(data,W,H){
-  const N=W*H,I=new Float32Array(N);for(let i=0,q=1;i<N;i++,q+=4)I[i]=data[q];   // green channel: the red laser barely shows in it
-  const W1=W+1,S=new Float64Array(W1*(H+1));
-  for(let y=0;y<H;y++){let row=0;for(let x=0;x<W;x++){row+=I[y*W+x];S[(y+1)*W1+x+1]=S[y*W1+x+1]+row;}}
-  const r=Math.max(8,Math.round(Math.min(W,H)/14)),mask=new Uint8Array(N),dk=new Float32Array(N);
-  for(let y=0;y<H;y++){const y0=Math.max(0,y-r),y1=Math.min(H,y+r+1);for(let x=0;x<W;x++){const x0=Math.max(0,x-r),x1=Math.min(W,x+r+1),m=(S[y1*W1+x1]-S[y0*W1+x1]-S[y1*W1+x0]+S[y0*W1+x0])/((x1-x0)*(y1-y0)),v=I[y*W+x];
-    if(v<m*0.72&&m-v>18){mask[y*W+x]=1;dk[y*W+x]=m-v;}}}
-  const lab=new Int32Array(N),par=[0],find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;};
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!mask[i])continue;let l=0;
-    const nb=[x>0?lab[i-1]:0,y>0&&x>0?lab[i-W-1]:0,y>0?lab[i-W]:0,y>0&&x<W-1?lab[i-W+1]:0];
-    for(const b of nb){if(!b)continue;const rb=find(b);if(!l)l=rb;else if(rb!==l){if(rb<l){par[l]=rb;l=rb;}else par[rb]=l;}}
-    if(!l){l=par.length;par.push(l);}lab[i]=l;}
-  const st=new Map();
-  for(let i=0;i<N;i++){const l0=lab[i];if(!l0)continue;const l=find(l0),x=i%W,y=(i/W)|0,w=dk[i];let q=st.get(l);
-    if(!q){q={n:0,w:0,sx:0,sy:0,x0:x,x1:x,y0:y,y1:y};st.set(l,q);}q.n++;q.w+=w;q.sx+=w*x;q.sy+=w*y;if(x<q.x0)q.x0=x;if(x>q.x1)q.x1=x;if(y<q.y0)q.y0=y;if(y>q.y1)q.y1=y;}
-  let blobs=[];for(const q of st.values()){const bw=q.x1-q.x0+1,bh=q.y1-q.y0+1,fill=q.n/(bw*bh),asp=Math.max(bw,bh)/Math.min(bw,bh);
-    if(q.n>=10&&q.n<N/150&&fill>0.45&&fill<0.95&&asp<4)blobs.push({u:q.sx/q.w+0.5,v:q.sy/q.w+0.5,a:q.n});}
-  if(blobs.length<12)return{ok:false,msg:'Sheet not found. Keep the whole sheet in view and well lit.'};
-  const medA=median(blobs.map(b=>b.a));blobs=blobs.filter(b=>b.a>0.25*medA);
-  for(const b of blobs){const d=blobs.filter(o=>o!==b).map(o=>[(o.u-b.u)**2+(o.v-b.v)**2,o.a]).sort((p,q)=>p[0]-q[0]).slice(0,4);b.ratio=b.a/median(d.map(x=>x[1]));}
-  const big=blobs.filter(b=>b.ratio>1.9).sort((p,q)=>q.ratio-p.ratio).slice(0,3);
-  if(big.length<3)return{ok:false,msg:'Corner dots A, B and C must all be in view.'};
-  const dd=(p,q)=>Math.hypot(p.u-q.u,p.v-q.v);let iA=0,best=-1;
-  for(let k=0;k<3;k++){const o=[0,1,2].filter(j=>j!==k),L=dd(big[o[0]],big[o[1]]);if(L>best){best=L;iA=k;}}
-  const A=big[iA],[P,Q]=[0,1,2].filter(j=>j!==iA).map(j=>big[j]),cr=(P.u-A.u)*(Q.v-A.v)-(P.v-A.v)*(Q.u-A.u),B=cr>0?P:Q,C=cr>0?Q:P;
-  // fourth corner: try the blobs near where it should be; keep the one whose 4-corner perspective fits most dots
-  const ex=[(B.u-A.u)/170,(B.v-A.v)/170],ey=[(C.u-A.u)/250,(C.v-A.v)/250],aff=(x,y)=>[A.u+(x-20)*ex[0]+(y-25)*ey[0],A.v+(x-20)*ex[1]+(y-25)*ey[1]];
-  const doMatch=(Hq,tol)=>{const mt=[],used=new Set();
-    for(const d of SHEET.dots){const p=applyH(Hq,d.x,d.y),p2=applyH(Hq,d.x+25,d.y),sp=Math.hypot(p2[0]-p[0],p2[1]-p[1]);
-      let bi=-1,bd=1e9;for(let k=0;k<blobs.length;k++){const e=Math.hypot(blobs[k].u-p[0],blobs[k].v-p[1]);if(e<bd){bd=e;bi=k;}}
-      if(bi>=0&&bd<tol*sp&&!used.has(bi)){used.add(bi);mt.push({x:d.x,y:d.y,u:blobs[bi].u,v:blobs[bi].v,big:d.big});}}return mt;};
-  const pD=aff(190,275),pS=aff(165,275),spD=Math.hypot(pD[0]-pS[0],pD[1]-pS[1]);
-  const cands=blobs.filter(b=>b!==A&&b!==B&&b!==C&&Math.hypot(b.u-pD[0],b.v-pD[1])<6*spD).sort((p,q)=>Math.hypot(p.u-pD[0],p.v-pD[1])-Math.hypot(q.u-pD[0],q.v-pD[1])).slice(0,30);
-  const corners=[[20,25],[190,25],[20,275],[190,275]];let Hm=null,match=[];
-  for(const D of cands){const Hq=homography(corners,[[A.u,A.v],[B.u,B.v],[C.u,C.v],[D.u,D.v]]),mt=doMatch(Hq,0.3);if(mt.length>match.length){match=mt;Hm=Hq;}}
-  if(match.length<8){const mt=doMatch([ex[0],ey[0],A.u-20*ex[0]-25*ey[0],ex[1],ey[1],A.v-20*ex[1]-25*ey[1],0,0,1],0.42);if(mt.length>match.length)match=mt;}
-  if(match.length<8)return{ok:false,msg:'Dots found, but they do not line up as the sheet. Hold it flat and fully in view.'};
-  for(let it=0;it<3;it++){Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));const mt=doMatch(Hm,0.3);if(mt.length<match.length)break;match=mt;}
-  Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));
-  const res=match.map(m=>{const q=applyH(Hm,m.x,m.y);return Math.hypot(q[0]-m.u,q[1]-m.v);}),mr=median(res);
-  match=match.filter((m,i)=>res[i]<Math.max(1.5,4*mr));Hm=homography(match.map(m=>[m.x,m.y]),match.map(m=>[m.u,m.v]));
-  const ok=match.length>=30;
-  return{ok,msg:ok?'':'Only '+match.length+' of 66 dots found. Light the sheet evenly.',match,H:Hm,big:[A,B,C]};
-}
-function laserOnSheet(sh,pos,orient,step){
-  if(!sh||!sh.ok||!pos)return 0;const Hi=m3inv(sh.H),vert=orient==='v';let n=0;
-  for(let i=0;i<pos.length;i++){const pv=pos[i];if(pv!==pv)continue;const sv=i*step+0.5,q=applyH(Hi,vert?pv+0.5:sv,vert?sv:pv+0.5);if(q[0]>88&&q[0]<122&&q[1]>3&&q[1]<294)n++;}
-  return n;
-}
-function laserAim(sh,pos,orient,step){
-  if(!sh||!sh.ok||!pos)return null;const Hi=m3inv(sh.H),vert=orient==='v',S=[],P=[];
-  for(let i=0;i<pos.length;i++){const pv=pos[i];if(pv!==pv)continue;const sv=i*step+0.5,q=applyH(Hi,vert?pv+0.5:sv,vert?sv:pv+0.5);if(q[0]>86&&q[0]<124&&q[1]>20&&q[1]<277){S.push(q[1]);P.push(q[0]);}}
-  if(S.length<30)return null;const ft=fitLine2(S,P);return{off:ft.a+ft.b*148.5-105,ang:Math.atan(ft.b)/DEG,n:ft.n};
-}
-function sheetFrame(data){
-  const now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
-  if(!BW.want&&!still&&now-BW.last<220)return;BW.last=now;
-  const o=detOpts();R.sheet=detectSheet(data,R.W,R.H);R.sheet.onLaser=laserOnSheet(R.sheet,R.pos,R.posOrient,o.step);R.sheet.aim=laserAim(R.sheet,R.pos,R.posOrient,o.step);
-  if(BW.want){const w=BW.want;BW.want=null;const sh=R.sheet;
-    if(!sh.ok)return w.reject(new Error(sh.msg));
-    if(sh.onLaser<40)return w.reject(new Error('The red line is not on the white stripe. Move the sheet so the line runs down the stripe.'));
-    if(BW.poses.length&&(BW.poses[0].W!==R.W||BW.poses[0].H!==R.H)){BW.poses=[];toast('Frame size changed: earlier poses cleared',true);}
-    if(BW.poses.length&&BW.poses[0].laser.orient!==R.posOrient)return w.reject(new Error('The laser line changed direction. Keep the laser as in the first pose.'));
-    w.resolve({match:sh.match.map(m=>({x:m.x,y:m.y,u:m.u,v:m.v})),laser:{orient:R.posOrient,step:o.step,pos:R.pos.slice()},W:R.W,H:R.H,n:sh.match.length,onLaser:sh.onLaser});}
-}
-function rotV(d){const th=Math.hypot(d[0],d[1],d[2]);return th<1e-12?[1,0,0,0,1,0,0,0,1]:rotMat([d[0]/th,d[1]/th,d[2]/th],th);}
-function orthoR(M){const Mt=[M[0],M[3],M[6],M[1],M[4],M[7],M[2],M[5],M[8]],e=eigSym3(m3mul(Mt,M));let Si=[0,0,0,0,0,0,0,0,0];
-  for(let k=0;k<3;k++){const v=e.vectors[k],w=1/Math.sqrt(Math.max(1e-12,e.values[k]));for(let i=0;i<3;i++)for(let j=0;j<3;j++)Si[i*3+j]+=w*v[i]*v[j];}return m3mul(M,Si);}
-function poseFromH(H0,f,cx,cy){
-  const Hc=m3mul([1,0,-cx,0,1,-cy,0,0,1],H0),b1=[Hc[0]/f,Hc[3]/f,Hc[6]],b2=[Hc[1]/f,Hc[4]/f,Hc[7]],b3=[Hc[2]/f,Hc[5]/f,Hc[8]];
-  let lam=2/(V.len(b1)+V.len(b2));if(b3[2]*lam<0)lam=-lam;
-  const r1=V.mul(b1,lam),r2=V.mul(b2,lam),r3=V.cross(r1,r2),t=V.mul(b3,lam);
-  return{R:orthoR([r1[0],r2[0],r3[0],r1[1],r2[1],r3[1],r1[2],r2[2],r3[2]]),t};
-}
-function solveLin(A,b,n){const M=Float64Array.from(A),x=Float64Array.from(b);
-  for(let c=0;c<n;c++){let pv=c,mx=Math.abs(M[c*n+c]);for(let r=c+1;r<n;r++){const v=Math.abs(M[r*n+c]);if(v>mx){mx=v;pv=r;}}if(mx<1e-300)return null;
-    if(pv!==c){for(let k=0;k<n;k++){const t=M[c*n+k];M[c*n+k]=M[pv*n+k];M[pv*n+k]=t;}const t=x[c];x[c]=x[pv];x[pv]=t;}
-    for(let r=c+1;r<n;r++){const fc=M[r*n+c]/M[c*n+c];if(fc===0)continue;for(let k=c;k<n;k++)M[r*n+k]-=fc*M[c*n+k];x[r]-=fc*x[c];}}
-  for(let c=n-1;c>=0;c--){let sm=x[c];for(let k=c+1;k<n;k++)sm-=M[c*n+k]*x[k];x[c]=sm/M[c*n+c];}return x;}
-function lm(p0,resid,maxIt){
-  let p=p0.slice(),r=resid(p),cost=r.reduce((a,x)=>a+x*x,0),lam=1e-3;const n=p.length;
-  for(let it=0;it<maxIt;it++){const m=r.length,J=new Float64Array(m*n);
-    for(let j=0;j<n;j++){const h=1e-6*Math.max(1,Math.abs(p[j])),pj=p[j];p[j]=pj+h;const r2=resid(p);p[j]=pj;for(let i=0;i<m;i++)J[i*n+j]=(r2[i]-r[i])/h;}
-    const A=new Float64Array(n*n),g=new Float64Array(n);
-    for(let i=0;i<m;i++){const ri=r[i],o=i*n;for(let a=0;a<n;a++){const ja=J[o+a];if(ja===0)continue;g[a]+=ja*ri;for(let b=a;b<n;b++)A[a*n+b]+=ja*J[o+b];}}
-    for(let a=0;a<n;a++)for(let b=0;b<a;b++)A[a*n+b]=A[b*n+a];
-    let done=true;
-    for(let tr=0;tr<12;tr++){const Bm=Float64Array.from(A);for(let a=0;a<n;a++)Bm[a*n+a]+=lam*(A[a*n+a]||1e-9);
-      const dl=solveLin(Bm,Array.from(g,x=>-x),n);if(!dl){lam*=10;continue;}
-      const pn=p.map((x,i)=>x+dl[i]),rn=resid(pn),cn=rn.reduce((a,x)=>a+x*x,0);
-      if(cn<cost){done=(cost-cn)<=1e-12*cost;p=pn;r=rn;cost=cn;lam=Math.max(1e-12,lam/10);break;}lam*=10;}
-    if(done)break;}
-  return{p,r,cost};
-}
-function solveBoard(poses,W,H,ab){
-  if(poses.length<3)throw new Error('Capture at least 3 poses, 6 is better.');
-  const sc=(+ab||170)/170,cx=W/2,cy=H/2,nv=poses.length;
-  const Hs=poses.map(q=>homography(q.match.map(m=>[m.x*sc,m.y*sc]),q.match.map(m=>[m.u,m.v])));
-  let spq=0,spp=0;
-  for(const H0 of Hs){const Hc=m3mul([1,0,-cx,0,1,-cy,0,0,1],H0),nr=Math.hypot(...Hc),h=Hc.map(x=>x/nr),p1=h[0]*h[1]+h[3]*h[4],q1=h[6]*h[7],p2=h[0]**2+h[3]**2-h[1]**2-h[4]**2,q2=h[6]**2-h[7]**2;spq+=p1*q1+p2*q2;spp+=p1*p1+p2*p2;}
-  let f0=spp>0&&-spq/spp>0?1/Math.sqrt(-spq/spp):NaN;if(!(f0>W*0.3&&f0<W*6))f0=W/2/Math.tan(22*DEG);
-  const init=Hs.map(H0=>poseFromH(H0,f0,cx,cy)),R0=init.map(q=>q.R),p0=[f0];init.forEach(q=>p0.push(0,0,0,q.t[0],q.t[1],q.t[2]));
-  const obs=poses.map(q=>q.match.map(m=>[m.x*sc,m.y*sc,m.u,m.v]));
-  const pose=(p,k)=>{const o=1+6*k;return{R:m3mul(rotV([p[o],p[o+1],p[o+2]]),R0[k]),t:[p[o+3],p[o+4],p[o+5]]};};
-  const resid=p=>{const f=p[0],out=[];for(let k=0;k<nv;k++){const{R,t}=pose(p,k);for(const[X,Y,u,v]of obs[k]){const x=R[0]*X+R[1]*Y+t[0],y=R[3]*X+R[4]*Y+t[1],z=R[6]*X+R[7]*Y+t[2];out.push(f*x/z+cx-u,f*y/z+cy-v);}}return out;};
-  const sol=lm(p0,resid,60),f=sol.p[0],rms=Math.sqrt(sol.cost/(sol.r.length/2));
-  if(!(f>W*0.3&&f<W*6))throw new Error('Could not solve the camera. Add poses tilted 20 to 40 degrees.');
-  const orient=poses[0].laser.orient,pts=[],wts=[],per=[];
-  for(let k=0;k<nv;k++){const{R,t}=pose(sol.p,k),nb=[R[2],R[5],R[8]],cb=V.dot(nb,t),L=poses[k].laser,vert=L.orient==='v',loc=[];
-    for(let i=0;i<L.pos.length;i++){const pv=L.pos[i];if(pv!==pv)continue;const sv=i*L.step+0.5,u=vert?pv+0.5:sv,v=vert?sv:pv+0.5,d=[(u-cx)/f,(v-cy)/f,1],sd=cb/V.dot(nb,d);if(!(sd>0))continue;
-      const P=V.mul(d,sd),q=V.sub(P,t),qx=R[0]*q[0]+R[3]*q[1]+R[6]*q[2],qy=R[1]*q[0]+R[4]*q[1]+R[7]*q[2];
-      if(qx>3*sc&&qx<(SHEET.w-3)*sc&&qy>3*sc&&qy<(SHEET.h-3)*sc)loc.push(P);}
-    per.push(loc.length);for(const P of loc){pts.push(P);wts.push(1/loc.length);}}
-  if(pts.length<100)throw new Error('Too few laser points on the sheet. Keep the line on the white stripe.');
-  const pl=fitPlane(pts,wts),cv=centroidCov(pts,wts),ev=eigSym3(cv.M),spread=Math.sqrt(Math.max(0,ev.values[1])/cv.sw);
-  if(spread<8)throw new Error('Keep going: the laser has only been seen at one distance so far. Add the next poses (top or bottom tilted back, closer).');
-  const prms=Math.sqrt(pts.reduce((a,P)=>a+(V.dot(pl.n,P)-pl.c)**2,0)/pts.length);
-  const cal=calDerived({v:1,method:'board',orient,aspect:W/H,W,H,fRel:f/W,n:pl.n,c:pl.c,Zref:NaN,b:NaN,ez:0,fSrc:'printed sheet, '+nv+' poses',notes:[],date:Date.now()});
-  cal.rmsRepro=rms;cal.rmsLaser=prms;cal.poses=nv;cal.f0=f0;cal.Zref=median(pts.map(P=>P[2]));
-  if(rms>1.5)cal.notes.push('Dot fit '+fx(rms,2)+' px is high: the sheet may not be flat, or the lens distorts.');
-  return cal;
-}
-async function capturePose(){
-  const b=$('btnPose');if(!R.W)return setRes('boardRes','Start the camera or open a photo of the sheet first.','bad');
-  b.disabled=true;
-  try{const pose=await new Promise((res,rej)=>{BW.want={resolve:res,reject:rej};reprocess();setTimeout(()=>{if(BW.want){BW.want=null;rej(new Error('No frame arrived.'));}},4000);});
-    BW.poses.push(pose);setRes('boardRes','Pose '+BW.poses.length+' captured: '+pose.n+' dots, '+pose.onLaser+' laser points on the sheet.','ok');
-    if(BW.poses.length>=3)solveBoardUI();
-  }catch(e){setRes('boardRes',e.message,'bad');}
-  b.disabled=false;renderPoses();updateBoardCoach();
-}
-function solveBoardUI(){
-  try{const cal=solveBoard(BW.poses,BW.poses[0].W,BW.poses[0].H,+ST.rig.ab);applyCal(cal);renderCalTable();
-    const good=cal.rmsRepro<1.5&&cal.rmsLaser<0.6&&BW.poses.length>=4;
-    setRes('boardRes',(BW.poses.length<6?'Calibrated from '+BW.poses.length+' poses. Six poses give the best result.':'Calibrated from '+BW.poses.length+' poses.')+' Dot fit '+fx(cal.rmsRepro,2)+' px, laser fit '+fx(cal.rmsLaser,2)+' mm.',good?'ok':'warn');
-    $('btnGoScan2').hidden=false;
-  }catch(e){setRes('boardRes',e.message,'warn');}
-}
-function renderPoses(){
-  $('poseList').innerHTML=POSES.map((nm,i)=>'<li class="'+(i<BW.poses.length?'done':i===BW.poses.length?'next':'')+'">'+(i+1)+' '+nm+'</li>').join('')+(BW.poses.length>POSES.length?'<li class="done">+'+(BW.poses.length-POSES.length)+' extra</li>':'');
-  $('btnPoseUndo').disabled=!BW.poses.length;
-}
-function updateBoardCoach(){
-  const sh=R.sheet,next=POSES[Math.min(BW.poses.length,POSES.length-1)];
-  if(!R.W)return coach('coachB','info','Start the camera, or open a photo of the sheet.','');
-  if(!sh)return coach('coachB','info','Looking for the sheet…','');
-  if(!sh.ok)return coach('coachB','warn',sh.msg||'Sheet not found.','warn');
-  if(sh.onLaser<40)return coach('coachB','info','Sheet found ('+sh.match.length+' dots). Move it so the red line runs down the white stripe.','');
-  const am=sh.aim;
-  if(!BW.poses.length&&am){const okO=Math.abs(am.off)<=1,okA=Math.abs(am.ang)<=0.3,tips=[];
-    if(!okO)tips.push('move it <b>'+fx(Math.abs(am.off),1)+' mm toward '+(am.off<0?'B':'A')+'</b>');
-    if(!okA)tips.push('turn it <b>'+(am.ang>0?'clockwise':'anticlockwise')+'</b> by '+fx(Math.abs(am.ang),1)+'°');
-    if(okO&&okA)return coach('coachB','check','Aimed: '+fx(Math.abs(am.off),1)+' mm and '+fx(Math.abs(am.ang),2)+'° from the centre line. Lock the laser, then tap <b>Capture pose</b> for pose 1 (straight on).','ok');
-    return coach('coachB',okO?(am.ang>0?'cw':'ccw'):(am.off<0?'right':'left'),'Aim the laser through both arrows: '+tips.join(' and ')+'. Or lock it as it is: the calibration measures any aim.','');}
-  coach('coachB','check','Ready: '+sh.match.length+' dots, laser on the sheet. Next pose: <b>'+(BW.poses.length>=POSES.length?'any new angle':next)+'</b>. Hold still and tap <b>Capture pose</b>.','ok');
-}
-function sheetPDF(){
-  const k=72/25.4,Hpt=297*k,f=v=>v.toFixed(3),circ=(x,y,r)=>{const c=0.5523*r;return f(x+r)+' '+f(y)+' m '+f(x+r)+' '+f(y+c)+' '+f(x+c)+' '+f(y+r)+' '+f(x)+' '+f(y+r)+' c '+f(x-c)+' '+f(y+r)+' '+f(x-r)+' '+f(y+c)+' '+f(x-r)+' '+f(y)+' c '+f(x-r)+' '+f(y-c)+' '+f(x-c)+' '+f(y-r)+' '+f(x)+' '+f(y-r)+' c '+f(x+c)+' '+f(y-r)+' '+f(x+r)+' '+f(y-c)+' '+f(x+r)+' '+f(y)+' c h f\n';};
-  let c='q '+f(k)+' 0 0 '+f(-k)+' 0 '+f(Hpt)+' cm\n0.8 G 0.25 w [2 2] 0 d 85 10 m 85 287 l S 125 10 m 125 287 l S\n0.62 G 0.3 w [4 3] 0 d 105 19 m 105 279 l S [] 0 d\n0 g 101 8 m 109 8 l 105 16.5 l h f 101 289 m 109 289 l 105 280.5 l h f\n';
-  for(const d of SHEET.dots)c+=circ(d.x,d.y,d.big?SHEET.R:SHEET.r);
-  c+='Q\n';const tx=(x,y,sz,str,gr)=>(gr||'0')+' g BT /F1 '+sz+' Tf '+f(x*k)+' '+f(Hpt-y*k)+' Td ('+str+') Tj ET\n';
-  c+=tx(8.5,13.5,13,'A')+tx(197,13.5,13,'B')+tx(8.5,291,13,'C')+tx(128,14,7,'aim the laser line through both arrows','0.4');
-  c+=tx(16,293.5,7,'ScanForge calibration sheet  -  print at 100 % (actual size)')+tx(114,293.5,7,'A to B must measure 170.0 mm  -  glue flat');
-  const objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.890] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>','<< /Length '+c.length+' >>\nstream\n'+c+'\nendstream','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
-  let out='%PDF-1.4\n';const offs=[];objs.forEach((o,i)=>{offs.push(out.length);out+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
-  const xr=out.length;out+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF\n';
-  return new Blob([out],{type:'application/pdf'});
-}
-
-/* ================= turntable axis ================= */
-function axisInfo(cal,sp){
-  const zc=fin(cal.Zc)?cal.Zc:cal.Zref,A=[+sp.axisX||0,+sp.axisY||0,sp.axisZ!=null&&sp.axisZ!==''&&fin(+sp.axisZ)?+sp.axisZ:zc];
-  let down;if(Array.isArray(sp.axisDir)&&sp.axisDir.length===3)down=V.norm(sp.axisDir);else{const p=(+sp.pitch||0)*DEG;down=[0,Math.cos(p),Math.sin(p)];}
-  const up=V.mul(down,-1),tc=V.mul(A,-1);let yh=V.sub(tc,V.mul(up,V.dot(tc,up)));yh=V.len(yh)>1e-6?V.norm(yh):[0,0,-1];const xh=V.cross(yh,up);
-  return{A,up,xh,yh};
-}
-async function axisFromPin(){
-  if(!CAL)return setRes('axRes','Calibrate first.','bad');
-  try{
-    const fr=await collectFrames(liveSrc()?10:1),p=medianProfiles(fr),o=detOpts(),cam=new Float32Array(p.length*3);
-    triangulate(p,o.orient,o.step,CAL,R.W,R.H,cam,+ST.det.zMin,+ST.det.zMax);
-    // look near the expected axis, then take the sharpest depth cluster (a vertical pin has one depth; a floor or wall spreads out)
-    const ax0=axisInfo(CAL,ST.scan),win=70;
-    let pts=[];for(let i=0;i<p.length;i++){const z=cam[i*3+2];if(z===z&&Math.abs(z-ax0.A[2])<win&&Math.abs(cam[i*3]-ax0.A[0])<win)pts.push([cam[i*3],cam[i*3+1],z]);}
-    if(pts.length<15)throw new Error('Pin not found near the expected axis ('+fx(ax0.A[2],0)+' mm). Make sure the laser line hits the pin.');
-    const bins=new Map();for(const q of pts){const k=Math.round(q[2]/2);bins.set(k,(bins.get(k)||0)+1);}
-    let bk=0,bn=-1;for(const[k,n]of bins){const s=n+(bins.get(k-1)||0)+(bins.get(k+1)||0);if(s>bn){bn=s;bk=k;}}
-    pts=pts.filter(q=>Math.abs(q[2]-bk*2)<4);
-    if(pts.length<15)throw new Error('The laser line barely touches the pin. Move the pin (or turntable) until the line runs up its middle.');
-    let ln=fitLine3(pts);
-    for(let it=0;it<2;it++){const keep=pts.filter(q=>{const d=V.sub(q,ln.C),t=V.dot(d,ln.D);return V.len(V.sub(d,V.mul(ln.D,t)))<2;});if(keep.length>=15){pts=keep;ln=fitLine3(pts);}}
-    let D=ln.D;if(D[1]<0)D=V.mul(D,-1);
-    const tilt=Math.acos(clamp(D[1],-1,1))/DEG,vert=CAL.orient==='v',E=vert?[CAL.bEff,0,0]:[0,CAL.bEff,0];
-    let u=V.sub(E,ln.C);u=V.sub(u,V.mul(D,V.dot(u,D)));u=V.norm(u);
-    const A=V.sub(ln.C,V.mul(u,(+ST.scan.pinD||0)/2));
-    const useDir=tilt<20&&ln.spread>15;
-    ST.scan.axisZ=+A[2].toFixed(2);ST.scan.axisX=+A[0].toFixed(2);ST.scan.axisY=+A[1].toFixed(2);ST.scan.axisDir=useDir?D:null;saveSettings();syncAll();
-    setRes('axRes','Axis set at '+fx(A[2],1)+' mm, sideways '+fx(A[0],1)+' mm'+(useDir?', tilt '+fx(tilt,2)+'° from vertical':' (pin too short for tilt; using camera tilt)'),'ok');
-    scheduleModel();drawOverlay();
-  }catch(e){setRes('axRes',e.message,'bad');}
-}
-
-/* ================= scanning ================= */
-function scanReady(){return CAL&&R.W&&!R.aspectWarn;}
-function startScan(){
-  if(!CAL){toast('Calibrate first',true);setTab('cal');return;}
-  if(!R.W){toast('Start the camera or open a video first',true);return;}
-  if(ST.scan.mode==='profile')return;
-  const o=detOpts();ensureBuffers();
-  const motion=R.src==='video'?'cont':R.src==='image'?'step':ST.scan.motion;
-  if(R.src==='video'&&ST.scan.motion==='step')toast('Videos scan continuously: using the time per revolution / speed');
-  SCN.meta={mode:ST.scan.mode,motion,orient:CAL.orient,step:o.step,nS:(CAL.orient==='v'?R.bufV:R.bufH).length,W:R.W,H:R.H,cal:JSON.parse(JSON.stringify(CAL)),src:R.src,date:Date.now()};
-  SCN.profiles=[];SCN.t0=null;SCN.lastQ=-1e9;SCN.k=0;SCN.running=true;MODEL=null;
-  if(R.src==='video'){vid.playbackRate=+ST.scan.rate||0.5;vid.play().catch(()=>{});}
-  wake(true);scanButtons();updateRec();
-}
-function stopScan(why){
-  if(!SCN.running)return;SCN.running=false;$('rec').hidden=true;
-  if(R.src==='video')vid.pause();
-  wake(false);scanButtons();
-  const n=SCN.profiles.length;
-  setRes('scanRes',n?'Scan finished: '+n+' profiles'+(why?' ('+why+')':'')+'.':'No profiles captured. Check that the line is detected and calibrated.',n?'ok':'bad');
-  if(n){saveLastScan();MODEL=buildModel();setTab('model');setView('3d');glFit();}
-}
-function scanFrame(t){
-  const m=SCN.meta;if(!R.hasCam||R.pos.length!==m.nS)return;
-  if(SCN.t0===null)SCN.t0=t;const dt=t-SCN.t0;
-  if(m.mode==='turntable'){const q=dt*360/(+ST.scan.trev||20);if(ST.scan.stop360&&q>=360){stopScan('360°');return;}if(q-SCN.lastQ<(+ST.scan.minDeg||0))return;SCN.lastQ=q;}
-  else{const q=dt*(+ST.scan.speed||1);if(q-SCN.lastQ<(+ST.scan.minMM||0))return;SCN.lastQ=q;}
-  if(R.camN<8)return;
-  SCN.profiles.push({t:dt,k:SCN.profiles.length,cam:R.cam.slice(0,m.nS*3)});
-}
-async function captureStep(){
-  if(!SCN.running||SCN.meta.motion!=='step')return;
-  const b=$('btnStep');b.disabled=true;
-  try{const fr=await collectFrames(+ST.scan.nStep||5),p=medianProfiles(fr),m=SCN.meta,cam=new Float32Array(m.nS*3);
-    if(p.length!==m.nS)throw new Error('Detection settings changed');
-    const n=triangulate(p,m.orient,m.step,CAL,R.W,R.H,cam,+ST.det.zMin,+ST.det.zMax);
-    if(n<8)throw new Error('Line not found');
-    SCN.profiles.push({t:SCN.k,k:SCN.k,cam});SCN.k++;updateRec();toast('Step '+SCN.k+' captured');
-  }catch(e){toast(e.message,true);}
-  b.disabled=false;
-}
-async function photosAsSteps(fl){
-  const files=Array.from(fl||[]).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  if(!files.length)return;if(!CAL){toast('Calibrate first',true);return;}
-  stopSource();R.images=files;R.src='image';$('startPane').hidden=true;
-  let first=true,done=0;
-  for(let k=0;k<files.length;k++){
-    await showImage(k);
-    if(first){ST.scan.motion='step';startScan();first=false;if(!SCN.running)return;}
-    if(R.W!==SCN.meta.W||R.H!==SCN.meta.H){toast(files[k].name+' has a different size: skipped',true);continue;}
-    const cam=new Float32Array(SCN.meta.nS*3);
-    if(triangulate(R.pos,SCN.meta.orient,SCN.meta.step,CAL,R.W,R.H,cam,+ST.det.zMin,+ST.det.zMax)>=8){SCN.profiles.push({t:k,k,cam});done++;}
-    SCN.k=k+1;setRes('scanRes','Photo '+(k+1)+' / '+files.length,'');updateRec();
-    await new Promise(r=>setTimeout(r,0));
-  }
-  stopScan(done+' of '+files.length+' photos');
-}
-function scanButtons(){
-  const b=$('btnScan'),st=$('btnStep'),run=SCN.running,step=run&&SCN.meta.motion==='step';
-  b.textContent=run?(step?'Finish':'Stop'):(ST.scan.motion==='step'&&R.src!=='video'?'Start step scan':'Start scan');
-  b.className='btn big '+(run?'stop':'primary');b.setAttribute('aria-disabled',String(!run&&!scanReady()));
-  st.hidden=!step;qsa('#detBox input, #detBox button, #camBox select, #camBox button').forEach(el=>el.disabled=run);
-  $('rateF').hidden=R.src!=='video';updatePhotosRow();
-}
-function updatePhotosRow(){$('photosRow').hidden=!(ST.scan.motion==='step'&&ST.scan.mode!=='profile');}
-let wl=null;async function wake(on){try{if(on&&'wakeLock'in navigator)wl=await navigator.wakeLock.request('screen');else if(!on&&wl){await wl.release();wl=null;}}catch(e){}}
-
-/* ================= model ================= */
-function profileQ(p,meta,sp){if(meta.mode==='turntable')return meta.motion==='cont'?p.t*360/(+sp.trev||20):p.k*(+sp.degStep||1);return meta.motion==='cont'?p.t*(+sp.speed||1):p.k*(+sp.mmStep||1);}
-function buildModel(){
-  const m=SCN.meta,P=SCN.profiles;if(!m||!P.length)return null;
-  const sp=ST.scan,ms=ST.model,nS=m.nS,tt=m.mode==='turntable';
-  let keep=P.map((p,i)=>i);const qs=P.map(p=>profileQ(p,m,sp));
-  if(tt&&ms.trim)keep=keep.filter(i=>qs[i]<360);
-  const K=keep.length,N=K*nS,X=new Float32Array(N).fill(NaN),Y=new Float32Array(N).fill(NaN),Z=new Float32Array(N).fill(NaN);
-  if(tt){
-    const ax=axisInfo(m.cal,sp),dir=+sp.rot||1;
-    for(let kk=0;kk<K;kk++){
-      const pr=P[keep[kk]],Rm=rotMat(ax.up,-dir*qs[keep[kk]]*DEG),c=pr.cam,o=kk*nS;
-      const B=[ax.xh,ax.yh,ax.up].map(r=>[r[0]*Rm[0]+r[1]*Rm[3]+r[2]*Rm[6],r[0]*Rm[1]+r[1]*Rm[4]+r[2]*Rm[7],r[0]*Rm[2]+r[1]*Rm[5]+r[2]*Rm[8]]);
-      for(let i=0;i<nS;i++){const x=c[i*3];if(x!==x)continue;const dx=x-ax.A[0],dy=c[i*3+1]-ax.A[1],dz=c[i*3+2]-ax.A[2];
-        X[o+i]=B[0][0]*dx+B[0][1]*dy+B[0][2]*dz;Y[o+i]=B[1][0]*dx+B[1][1]*dy+B[1][2]*dz;Z[o+i]=B[2][0]*dx+B[2][1]*dy+B[2][2]*dz;}
-    }
-  }else{
-    const vert=m.orient==='v',dir=+sp.lin||1,Zr=m.cal.Zref;
-    for(let kk=0;kk<K;kk++){const pr=P[keep[kk]],d=qs[keep[kk]]*dir,c=pr.cam,o=kk*nS;
-      for(let i=0;i<nS;i++){const x=c[i*3];if(x!==x)continue;X[o+i]=x+(vert?d:0);Y[o+i]=-(c[i*3+1]+(vert?0:d));Z[o+i]=Zr-c[i*3+2];}}
-  }
-  // raw bounds for the cut sliders
-  let zmin=1e9,zmax=-1e9,rmax=0;
-  for(let j=0;j<N;j++){const z=Z[j];if(z!==z)continue;if(z<zmin)zmin=z;if(z>zmax)zmax=z;if(tt){const r=Math.hypot(X[j],Y[j]);if(r>rmax)rmax=r;}}
-  if(zmin>zmax)return null;
-  const lo=zmin+(+ms.cutLo||0),hi=zmax-(+ms.cutHi||0),rm=+ms.rMax||0;
-  for(let j=0;j<N;j++){const z=Z[j];if(z!==z)continue;if(z<lo||z>hi||(tt&&rm>0&&Math.hypot(X[j],Y[j])>rm))X[j]=Y[j]=Z[j]=NaN;}
-  const M={K,nS,X,Y,Z,mode:m.mode,raw:{zmin,zmax,rmax},qs:keep.map(i=>qs[i])};
-  spacing(M);
-  M.wrap=tt&&K>4&&(M.qs[K-1]-M.qs[0])>=360-3*Math.max(0.1,(M.qs[K-1]-M.qs[0])/(K-1));
-  if(+ms.outl>0)removeOutliers(M,+ms.outl);
-  for(let it=0;it<(+ms.smooth||0);it++)smoothGrid(M);
-  finishModel(M,tt&&ms.drop0);
-  return M;
-}
-function spacing(M){
-  const{K,nS,X,Y,Z}=M,dI=[],dK=[],lim=4000;let step=Math.max(1,Math.floor(K*nS/lim));
-  for(let j=0;j<K*nS&&dI.length<lim;j+=step){const i=j%nS,k=(j/nS)|0;if(X[j]!==X[j])continue;
-    if(i+1<nS&&X[j+1]===X[j+1])dI.push(Math.hypot(X[j+1]-X[j],Y[j+1]-Y[j],Z[j+1]-Z[j]));
-    if(k+1<K&&X[j+nS]===X[j+nS])dK.push(Math.hypot(X[j+nS]-X[j],Y[j+nS]-Y[j],Z[j+nS]-Z[j]));}
-  M.spI=median(dI)||1;M.spK=median(dK)||M.spI;
-  const p90=a=>{if(!a.length)return 0;const s=Float64Array.from(a).sort();return s[Math.floor(s.length*0.9)];};
-  M.spI90=p90(dI)||M.spI;M.spK90=p90(dK)||M.spK;
-}
-function removeOutliers(M,level){
-  const{X,Y,Z}=M,N=X.length,vs=Math.max(M.spI,M.spK)*(level>1?2.5:3),minN=level>1?10:5,map=new Map();
-  const key=(a,b,c)=>((a+4096)*8192+(b+4096))*8192+(c+4096);
-  const kc=new Float64Array(N);
-  for(let j=0;j<N;j++){if(X[j]!==X[j])continue;const k=key(Math.floor(X[j]/vs),Math.floor(Y[j]/vs),Math.floor(Z[j]/vs));kc[j]=k;map.set(k,(map.get(k)||0)+1);}
-  const sum=new Map();
-  for(const k of map.keys()){let s=0;const c=k%8192-4096,b=Math.floor(k/8192)%8192-4096,a=Math.floor(k/67108864)-4096;
-    for(let da=-1;da<=1;da++)for(let db=-1;db<=1;db++)for(let dc=-1;dc<=1;dc++)s+=map.get(key(a+da,b+db,c+dc))||0;sum.set(k,s);}
-  for(let j=0;j<N;j++){if(X[j]!==X[j])continue;if(sum.get(kc[j])<minN)X[j]=Y[j]=Z[j]=NaN;}
-}
-function smoothGrid(M){
-  const{K,nS,X,Y,Z}=M,x0=X.slice(),y0=Y.slice(),z0=Z.slice(),lim=3*Math.max(M.spI,M.spK),wrap=M.wrap;
-  for(let k=0;k<K;k++)for(let i=0;i<nS;i++){const j=k*nS+i;if(x0[j]!==x0[j])continue;let sx=2*x0[j],sy=2*y0[j],sz=2*z0[j],w=2;
-    const nb=[i>0?j-1:-1,i<nS-1?j+1:-1,k>0?j-nS:(wrap?(K-1)*nS+i:-1),k<K-1?j+nS:(wrap?i:-1)];
-    for(const q of nb){if(q<0||x0[q]!==x0[q])continue;const dx=x0[q]-x0[j],dy=y0[q]-y0[j],dz=z0[q]-z0[j];if(dx*dx+dy*dy+dz*dz>lim*lim)continue;sx+=x0[q];sy+=y0[q];sz+=z0[q];w++;}
-    X[j]=sx/w;Y[j]=sy/w;Z[j]=sz/w;}
-}
-function finishModel(M,drop){
-  const{X,Y,Z}=M,N=X.length;let c=0;const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
-  for(let j=0;j<N;j++){if(X[j]!==X[j])continue;c++;const p=[X[j],Y[j],Z[j]];for(let a=0;a<3;a++){if(p[a]<mn[a])mn[a]=p[a];if(p[a]>mx[a])mx[a]=p[a];}}
-  if(drop&&c){const d=mn[2];for(let j=0;j<N;j++)if(Z[j]===Z[j])Z[j]-=d;mx[2]-=d;mn[2]=0;}
-  M.count=c;M.min=mn;M.max=mx;
-}
-function scheduleModel(){if(!SCN.profiles.length)return;clearTimeout(modelTimer);modelTimer=setTimeout(()=>{MODEL=buildModel();renderModelPane();glUpload();},120);}
-function buildMesh(M,target){
-  const{K,nS,X,Y,Z}=M;if(!M.count||K<2)return null;
-  const Q=Math.max(1,M.count/Math.max(500,target/2)),ratio=M.spI/Math.max(1e-6,M.spK);
-  let sK=Math.max(1,Math.round(Math.sqrt(Q*ratio))),sI=Math.max(1,Math.round(Q/sK));
-  const K2=Math.floor((K-1)/sK)+1,I2=Math.floor((nS-1)/sI)+1,gi=(a,b)=>(a*sK)*nS+b*sI;
-  const maxE=Math.max(3.2*Math.max(M.spI*sI,M.spK*sK),2.2*Math.max(M.spI90*sI,M.spK90*sK)),maxE2=maxE*maxE,vmap=new Int32Array(K2*I2).fill(-1),pos=[],idx=[];
-  const wrap=M.wrap&&K2>2;
-  const vtx=(a,b)=>{const q=a*I2+b;if(vmap[q]<0){const j=gi(a,b);vmap[q]=pos.length/3;pos.push(X[j],Y[j],Z[j]);}return vmap[q];};
-  const ok=(a,b)=>{const j=gi(a,b);return X[j]===X[j];};
-  const d2=(a1,b1,a2,b2)=>{const j=gi(a1,b1),k=gi(a2,b2),dx=X[j]-X[k],dy=Y[j]-Y[k],dz=Z[j]-Z[k];return dx*dx+dy*dy+dz*dz;};
-  const tri=(p,q,r)=>{if(d2(p[0],p[1],q[0],q[1])>maxE2||d2(q[0],q[1],r[0],r[1])>maxE2||d2(r[0],r[1],p[0],p[1])>maxE2)return;idx.push(vtx(p[0],p[1]),vtx(q[0],q[1]),vtx(r[0],r[1]));};
-  const kEnd=wrap?K2:K2-1;
-  for(let a=0;a<kEnd;a++){const a2=(a+1)%K2;
-    for(let b=0;b<I2-1;b++){
-      const A=[a,b],B=[a2,b],C=[a2,b+1],D=[a,b+1],va=ok(a,b),vb=ok(a2,b),vc=ok(a2,b+1),vd=ok(a,b+1),n=va+vb+vc+vd;
-      if(n===4){if(d2(a,b,a2,b+1)<=d2(a2,b,a,b+1)){tri(A,B,C);tri(A,C,D);}else{tri(A,B,D);tri(B,C,D);}}
-      else if(n===3){if(!va)tri(B,C,D);else if(!vb)tri(A,C,D);else if(!vc)tri(A,B,D);else tri(A,B,C);}
-    }}
-  if(!idx.length)return null;
-  const P=new Float32Array(pos),I=new Uint32Array(idx),Nr=new Float32Array(P.length);let orient=0;
-  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];
-    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(const v of[a,b,c]){Nr[v]+=nx;Nr[v+1]+=ny;Nr[v+2]+=nz;}
-    if(M.mode==='turntable'){orient+=nx*(P[a]+P[b]+P[c])+ny*(P[a+1]+P[b+1]+P[c+1]);}else orient+=nz;}
-  if(orient<0){for(let t=0;t<I.length;t+=3){const s=I[t+1];I[t+1]=I[t+2];I[t+2]=s;}for(let i=0;i<Nr.length;i++)Nr[i]=-Nr[i];}
-  for(let i=0;i<Nr.length;i+=3){const l=Math.hypot(Nr[i],Nr[i+1],Nr[i+2])||1;Nr[i]/=l;Nr[i+1]/=l;Nr[i+2]/=l;}
-  return{P,N:Nr,I,nV:P.length/3,nT:I.length/3};
-}
-function renderModelPane(){
-  const M=MODEL,m=SCN.meta;
-  $('sPts').textContent=M?M.count.toLocaleString():'–';$('sPro').textContent=M?M.K:SCN.profiles.length||'–';
-  $('sSize').textContent=M&&M.count?fx(M.max[0]-M.min[0],0)+'×'+fx(M.max[1]-M.min[1],0)+'×'+fx(M.max[2]-M.min[2],0):'–';
-  const tt=m&&m.mode==='turntable';$('rMaxF').hidden=!tt;$('trimF').hidden=!tt;$('drop0F').hidden=!tt;
-  if(M){const span=Math.max(1,M.raw.zmax-M.raw.zmin);$('mCutLo').max=Math.ceil(span);$('mCutHi').max=Math.ceil(span);$('mRmax').max=Math.ceil(Math.max(300,M.raw.rmax));syncB('model.rMax');}
-  qsa('[data-fix]').forEach(el=>{const f=el.dataset.fix;el.hidden=!m||!(f==='tt'?tt:f==='ln'?!tt:f==='tt-cont'?tt&&m.motion==='cont':f==='tt-step'?tt&&m.motion==='step':f==='ln-cont'?!tt&&m.motion==='cont':!tt&&m.motion==='step');});
-  $('vCutLo').textContent=' '+fx(+ST.model.cutLo,1);$('vCutHi').textContent=' '+fx(+ST.model.cutHi,1);$('vRmax').textContent=' '+(+ST.model.rMax?fx(+ST.model.rMax,0):'off');$('vPs').textContent=' '+ST.model.psize;
-  $('glEmpty').hidden=!!(M&&M.count);
-}
-
-/* ================= WebGL viewer ================= */
-const GLV={gl:null,ok:null,prog:{},buf:{},nP:0,nI:0,nL:0,cam:{yaw:-Math.PI/2+0.55,pitch:0.42,dist:400,target:[0,0,0]},raf:0,meshOn:false};
-const M4={persp(fy,a,n,f){const t=1/Math.tan(fy/2),nf=1/(n-f);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(f+n)*nf,-1,0,0,2*f*n*nf,0]);},
-  look(e,c,u){const z=V.norm(V.sub(e,c)),x=V.norm(V.cross(u,z)),y=V.cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-V.dot(x,e),-V.dot(y,e),-V.dot(z,e),1]);},
-  mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;}return o;}};
-const SH={
-  pv:'attribute vec3 aP;attribute vec3 aC;uniform mat4 uM;uniform float uS;varying vec3 vC;void main(){gl_Position=uM*vec4(aP,1.0);gl_PointSize=uS;vC=aC;}',
-  pf:'precision mediump float;varying vec3 vC;void main(){vec2 d=gl_PointCoord*2.0-1.0;float r=dot(d,d);if(r>1.0)discard;gl_FragColor=vec4(vC*(1.0-0.3*r),1.0);}',
-  mv:'attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uM;uniform mat3 uR;varying vec3 vN;varying vec3 vC;void main(){gl_Position=uM*vec4(aP,1.0);vN=uR*aN;vC=aC;}',
-  mf:'precision mediump float;varying vec3 vN;varying vec3 vC;void main(){vec3 n=normalize(vN);float l=abs(n.z);gl_FragColor=vec4(vC*(0.2+0.8*l)+vec3(0.22)*pow(l,40.0),1.0);}',
-  lv:'attribute vec3 aP;uniform mat4 uM;void main(){gl_Position=uM*vec4(aP,1.0);}',
-  lf:'precision mediump float;uniform vec4 uK;void main(){gl_FragColor=uK;}'
-};
-function glInit(){
-  if(GLV.ok!==null)return GLV.ok;
-  const cv=$('gl');let gl=cv.getContext('webgl2',{antialias:true});let uint=true;
-  if(!gl){gl=cv.getContext('webgl',{antialias:true});uint=!!(gl&&gl.getExtension('OES_element_index_uint'));}
-  if(!gl){GLV.ok=false;$('glEmpty').textContent='WebGL is not available here. Exports still work.';return false;}
-  GLV.gl=gl;GLV.uint=uint;
-  const mk=(vs,fs)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}gl.linkProgram(p);return p;};
-  GLV.prog.p=mk(SH.pv,SH.pf);GLV.prog.m=mk(SH.mv,SH.mf);GLV.prog.l=mk(SH.lv,SH.lf);
-  ['pp','pc','mp','mn','mc','mi','lp'].forEach(k=>GLV.buf[k]=gl.createBuffer());
-  // interaction
-  const ptr=new Map(),c=GLV.cam;
-  const pan=(dx,dy)=>{const r=cv.getBoundingClientRect(),k=2*c.dist*Math.tan(22.5*DEG)/Math.max(1,r.height),ce=Math.cos(c.pitch),e=[ce*Math.cos(c.yaw),ce*Math.sin(c.yaw),Math.sin(c.pitch)],x=V.norm(V.cross([0,0,1],e)),y=V.cross(e,x);c.target=V.add(c.target,V.add(V.mul(x,-dx*k),V.mul(y,dy*k)));};
-  cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,sh:e.shiftKey});});
-  cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;
-    if(ptr.size===1){if(p.b===2||p.b===1||p.sh)pan(dx,dy);else{c.yaw-=dx*0.008;c.pitch=clamp(c.pitch+dy*0.008,-1.55,1.55);}}
-    else if(ptr.size===2){const o=[...ptr.entries()].find(([id])=>id!==e.pointerId)[1],d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(e.clientX-o.x,e.clientY-o.y);if(d0>10&&d1>10)c.dist=clamp(c.dist*d0/d1,1,1e5);pan(dx/2,dy/2);}
-    p.x=e.clientX;p.y=e.clientY;glDraw();});
-  const up=e=>ptr.delete(e.pointerId);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-  cv.addEventListener('wheel',e=>{e.preventDefault();c.dist=clamp(c.dist*Math.exp(e.deltaY*0.0015),1,1e5);glDraw();},{passive:false});
-  cv.addEventListener('dblclick',()=>{glFit();});cv.addEventListener('contextmenu',e=>e.preventDefault());
-  GLV.ok=true;return true;
-}
-function turbo(t){t=clamp(t,0,1);const r=0.13572138+t*(4.6153926+t*(-42.66032258+t*(132.13108234+t*(-152.94239396+t*59.28637943)))),g=0.09140261+t*(2.19418839+t*(4.84296658+t*(-14.18503333+t*(4.27729857+t*2.82956604)))),b=0.1066733+t*(12.64194608+t*(-60.58204836+t*(110.36276771+t*(-89.90310912+t*27.34824973))));return[clamp(r,0,1),clamp(g,0,1),clamp(b,0,1)];}
-function colorsFor(P,M){const n=P.length/3,C=new Uint8Array(n*3),z0=M.min[2],dz=Math.max(1e-6,M.max[2]-M.min[2]),byH=ST.model.colorH;
-  for(let i=0;i<n;i++){const c=byH?turbo(0.08+0.84*(P[i*3+2]-z0)/dz):[0.82,0.8,0.76];C[i*3]=c[0]*255;C[i*3+1]=c[1]*255;C[i*3+2]=c[2]*255;}return C;}
-function modelPoints(M){const out=new Float32Array(M.count*3);let o=0;for(let j=0;j<M.X.length;j++){if(M.X[j]!==M.X[j])continue;out[o++]=M.X[j];out[o++]=M.Y[j];out[o++]=M.Z[j];}return out;}
-function glUpload(){
-  renderModelPane();if(UI.view!=='3d'||!glInit())return;
-  const gl=GLV.gl,M=MODEL;GLV.nP=GLV.nI=GLV.nL=0;
-  if(M&&M.count){
-    const P=modelPoints(M);gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.pp);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.pc);gl.bufferData(gl.ARRAY_BUFFER,colorsFor(P,M),gl.STATIC_DRAW);GLV.nP=P.length/3;
-    if(ST.model.view==='surface'&&GLV.uint){const ms=buildMesh(M,400000);if(ms){gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.mp);gl.bufferData(gl.ARRAY_BUFFER,ms.P,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.mn);gl.bufferData(gl.ARRAY_BUFFER,ms.N,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.mc);gl.bufferData(gl.ARRAY_BUFFER,colorsFor(ms.P,M),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,GLV.buf.mi);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ms.I,gl.STATIC_DRAW);GLV.nI=ms.I.length;}}
-    // ground grid
-    const g=[],sx=M.max[0]-M.min[0],sy=M.max[1]-M.min[1],span=Math.max(sx,sy,20),st=span>400?50:span>150?20:10,z=M.min[2];
-    const x0=Math.floor((M.min[0]-span*0.15)/st)*st,x1=Math.ceil((M.max[0]+span*0.15)/st)*st,y0=Math.floor((M.min[1]-span*0.15)/st)*st,y1=Math.ceil((M.max[1]+span*0.15)/st)*st;
-    for(let x=x0;x<=x1+1e-6;x+=st)g.push(x,y0,z,x,y1,z);for(let y=y0;y<=y1+1e-6;y+=st)g.push(x0,y,z,x1,y,z);
-    gl.bindBuffer(gl.ARRAY_BUFFER,GLV.buf.lp);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g),gl.STATIC_DRAW);GLV.nL=g.length/3;
-  }
-  glDraw();
-}
-function glFit(){const M=MODEL,c=GLV.cam;if(!M||!M.count)return;c.target=[(M.min[0]+M.max[0])/2,(M.min[1]+M.max[1])/2,(M.min[2]+M.max[2])/2];const r=Math.max(5,0.5*Math.hypot(M.max[0]-M.min[0],M.max[1]-M.min[1],M.max[2]-M.min[2]));c.dist=r/Math.sin(22.5*DEG)*1.05;glDraw();}
-function glDraw(){if(GLV.raf)return;GLV.raf=requestAnimationFrame(()=>{GLV.raf=0;glRender();});}
-function glRender(){
-  if(!GLV.ok||UI.view!=='3d')return;const gl=GLV.gl,cv=$('gl'),z=sizeCanvas(cv);gl.viewport(0,0,cv.width,cv.height);
-  gl.clearColor(0.027,0.031,0.035,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
-  if(!GLV.nP)return;
-  const c=GLV.cam,ce=Math.cos(c.pitch),eye=V.add(c.target,V.mul([ce*Math.cos(c.yaw),ce*Math.sin(c.yaw),Math.sin(c.pitch)],c.dist));
-  const view=M4.look(eye,c.target,[0,0,1]),mvp=M4.mul(M4.persp(45*DEG,z.w/Math.max(1,z.h),c.dist/300,c.dist*60),view);
-  const attr=(p,name,buf,size,type,norm)=>{const l=gl.getAttribLocation(p,name);if(l<0)return;gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,type||gl.FLOAT,!!norm,0,0);};
-  const off=p=>{for(let i=0;i<4;i++)gl.disableVertexAttribArray(i);gl.useProgram(p);};
-  if(GLV.nL){const p=GLV.prog.l;off(p);gl.uniformMatrix4fv(gl.getUniformLocation(p,'uM'),false,mvp);gl.uniform4f(gl.getUniformLocation(p,'uK'),1,1,1,0.13);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);attr(p,'aP',GLV.buf.lp,3);gl.drawArrays(gl.LINES,0,GLV.nL);gl.disable(gl.BLEND);}
-  if(ST.model.view==='surface'&&GLV.nI){const p=GLV.prog.m;off(p);gl.uniformMatrix4fv(gl.getUniformLocation(p,'uM'),false,mvp);gl.uniformMatrix3fv(gl.getUniformLocation(p,'uR'),false,new Float32Array([view[0],view[1],view[2],view[4],view[5],view[6],view[8],view[9],view[10]]));
-    attr(p,'aP',GLV.buf.mp,3);attr(p,'aN',GLV.buf.mn,3);attr(p,'aC',GLV.buf.mc,3,gl.UNSIGNED_BYTE,true);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,GLV.buf.mi);gl.drawElements(gl.TRIANGLES,GLV.nI,gl.UNSIGNED_INT,0);}
-  else{const p=GLV.prog.p;off(p);gl.uniformMatrix4fv(gl.getUniformLocation(p,'uM'),false,mvp);gl.uniform1f(gl.getUniformLocation(p,'uS'),(+ST.model.psize||2)*z.dpr);attr(p,'aP',GLV.buf.pp,3);attr(p,'aC',GLV.buf.pc,3,gl.UNSIGNED_BYTE,true);gl.drawArrays(gl.POINTS,0,GLV.nP);}
-}
-function glView(v){const c=GLV.cam;if(v==='fit')return glFit();if(v==='top'){c.pitch=1.55;c.yaw=-Math.PI/2;}else if(v==='front'){c.pitch=0;c.yaw=-Math.PI/2;}else if(v==='side'){c.pitch=0;c.yaw=0;}glFit();}
-
-/* ================= profile mode ================= */
-function camTo2D(cam,n,cal){const vert=cal.orient==='v',a=[],h=[];for(let i=0;i<n;i++){const z=cam[i*3+2];if(z!==z)continue;a.push(vert?cam[i*3+1]:cam[i*3]);h.push(cal.Zref-z);}return{a,h};}
-async function captureProfile(){
-  if(!CAL)return setRes('profRes','Calibrate first.','bad');
-  const b=$('btnProf');b.disabled=true;b.textContent='Capturing…';
-  try{const fr=await collectFrames(liveSrc()?+ST.scan.profAvg||10:1),p=medianProfiles(fr),o=detOpts(),cam=new Float32Array(p.length*3);
-    if(o.orient!==CAL.orient)throw new Error('Line orientation does not match the calibration.');
-    const n=triangulate(p,o.orient,o.step,CAL,R.W,R.H,cam,+ST.det.zMin,+ST.det.zMax);if(n<5)throw new Error('No calibrated line points found.');
-    PROF.cur=camTo2D(cam,p.length,CAL);PROF.meas=[];
-    const a=PROF.cur.a,h=PROF.cur.h;setRes('profRes',n+' points · length '+fx(Math.max(...a)-Math.min(...a),1)+' mm · height '+fx(Math.min(...h),2)+' to '+fx(Math.max(...h),2)+' mm. Tap two points to measure.','ok');
-    $('btnDxf').disabled=$('btnPcsv').disabled=false;setView('prof');
-  }catch(e){setRes('profRes',e.message,'bad');}
-  b.disabled=false;b.textContent='Capture profile';
-}
-function niceStep(span,n){const r=span/n,p=Math.pow(10,Math.floor(Math.log10(r))),m=r/p;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p;}
-let PV=null;
-function drawProfile(){
-  const cv=$('prof'),z=sizeCanvas(cv),g=cv.getContext('2d');g.setTransform(z.dpr,0,0,z.dpr,0,0);g.fillStyle='#060708';g.fillRect(0,0,z.w,z.h);
-  let live=null;if(CAL&&R.hasCam&&R.camN>1&&R.src)live=camTo2D(R.cam,R.pos.length,CAL);
-  const base=PROF.cur||live;PV=null;
-  if(!base||base.a.length<2){g.fillStyle='#8f979e';g.font='15px Instrument Sans, sans-serif';g.textAlign='center';g.fillText(CAL?'Point the laser at something to see its profile.':'Calibrate to see the profile in millimetres.',z.w/2,z.h/2);g.textAlign='start';$('profInfo').hidden=true;return;}
-  $('profInfo').hidden=false;
-  let a0=Math.min(...base.a),a1=Math.max(...base.a),h0=Math.min(0,...base.h),h1=Math.max(0,...base.h);
-  const pa=(a1-a0)*0.06+2,ph=(h1-h0)*0.15+2;a0-=pa;a1+=pa;h0-=ph;h1+=ph;
-  const padL=50,padB=66,padT=58,padR=14,sa=(z.w-padL-padR)/(a1-a0),sh=(z.h-padT-padB)/(h1-h0),sx=PROF.stretch?sa:Math.min(sa,sh),sy=PROF.stretch?sh:sx;
-  const ox=padL+((z.w-padL-padR)-(a1-a0)*sx)/2,oy=z.h-padB-((z.h-padT-padB)-(h1-h0)*sy)/2;
-  const X=a=>ox+(a-a0)*sx,Y=h=>oy-(h-h0)*sy;PV={X,Y,a0,h0,ox,oy};
-  const st=PROF.stretch?niceStep(a1-a0,8):niceStep(Math.max(a1-a0,(h1-h0)),8),sth=PROF.stretch?niceStep(h1-h0,6):st;g.lineWidth=1;g.font='12px Instrument Sans, sans-serif';g.fillStyle='#8f979e';
-  for(let a=Math.ceil(a0/st)*st;a<=a1;a+=st){g.strokeStyle='rgba(255,255,255,.07)';g.beginPath();g.moveTo(X(a),Y(h0));g.lineTo(X(a),Y(h1));g.stroke();g.fillText(+a.toFixed(3)+'',X(a)-8,Y(h0)+16);}
-  for(let h=Math.ceil(h0/sth)*sth;h<=h1;h+=sth){g.strokeStyle=Math.abs(h)<st*1e-6?'rgba(255,255,255,.32)':'rgba(255,255,255,.07)';g.beginPath();g.moveTo(X(a0),Y(h));g.lineTo(X(a1),Y(h));g.stroke();g.fillText(+h.toFixed(3)+'',6,Y(h)+4);}
-  const curve=(c,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();let pen=false;const gap=Math.max(3,5*Math.abs(median(c.a.slice(1).map((v,i)=>v-c.a[i])))||3);
-    for(let i=0;i<c.a.length;i++){const x=X(c.a[i]),y=Y(c.h[i]);if(!pen||Math.abs(c.a[i]-c.a[i-1])>gap)g.moveTo(x,y);else g.lineTo(x,y);pen=true;}g.stroke();};
-  if(live&&PROF.cur)curve(live,'rgba(62,230,161,.55)',1.2);
-  curve(base,PROF.cur?'#ff6b45':'#3ee6a1',PROF.cur?2:1.5);
-  PROF.meas.forEach((q,i)=>{g.fillStyle='#ffc23d';g.beginPath();g.arc(X(q[0]),Y(q[1]),5,0,7);g.fill();g.fillText(i?'B':'A',X(q[0])+7,Y(q[1])-7);});
-  let info='<b>'+(PROF.cur?'Captured':'Live')+'</b> x along line, height above reference (mm)'+(PROF.stretch?' · height ×'+fx(sy/sx,1):'');
-  if(PROF.meas.length===2){const[a,b]=PROF.meas;g.strokeStyle='#ffc23d';g.lineWidth=1.2;g.setLineDash([5,4]);g.beginPath();g.moveTo(X(a[0]),Y(a[1]));g.lineTo(X(b[0]),Y(b[1]));g.stroke();g.setLineDash([]);
-    info='<b>'+fx(Math.hypot(b[0]-a[0],b[1]-a[1]),2)+' mm</b> &nbsp;Δx '+fx(b[0]-a[0],2)+' · Δh '+fx(b[1]-a[1],2)+' mm';}
-  $('profInfo').innerHTML=info;
-}
-function profTap(e){
-  if(!PV||!PROF.cur)return;const r=$('prof').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,c=PROF.cur;let bi=-1,bd=1e9;
-  for(let i=0;i<c.a.length;i++){const d=Math.hypot(PV.X(c.a[i])-x,PV.Y(c.h[i])-y);if(d<bd){bd=d;bi=i;}}
-  if(bi<0||bd>40)return;if(PROF.meas.length>=2)PROF.meas=[];PROF.meas.push([c.a[bi],c.h[bi]]);drawProfile();
-}
-
-/* ================= export ================= */
-const ALLOWED=new Set('gif png jpg jpeg webp mp4 webm mov txt json md docx pptx epub csv ttf html svg pdf xlsx zip fig'.split(' '));
-let DL;const inViewer=()=>!!(window.claude&&typeof window.claude.use==='function');
-const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
-function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
-function zipStore(files){
-  const enc=new TextEncoder(),parts=[],cd=[],d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xffff,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xffff;let off=0;
-  for(const f of files){const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length,h=new DataView(new ArrayBuffer(30)),c=new DataView(new ArrayBuffer(46));
-    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
-    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(38,0,true);c.setUint32(42,off,true);
-    parts.push(new Uint8Array(h.buffer),nm,f.data);cd.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+sz;}
-  let cs=0;for(const p of cd)cs+=p.length;const e=new DataView(new ArrayBuffer(22));
-  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
-  return new Blob(parts.concat(cd,[new Uint8Array(e.buffer)]),{type:'application/zip'});
-}
-async function saveFile(name,blob){
-  if(inViewer()){
-    if(DL===undefined){try{DL=await window.claude.use('downloads');}catch(e){DL=null;}}
-    if(!DL){toast('Downloads are not available in this viewer. Open the page in a browser to save files.',true);return false;}
-    let fn=name,data=blob;const ext=name.split('.').pop().toLowerCase();
-    if(!ALLOWED.has(ext)){data=zipStore([{name,data:new Uint8Array(await blob.arrayBuffer())}]);fn=name+'.zip';}
-    try{await DL.save({filename:fn,data});toast('Saved '+fn);return true;}
-    catch(e){const c=e&&e.code;toast(c==='declined'?'Save cancelled':c==='host_unavailable'?'This app cannot save files: open the artifact in a browser.':c==='too_large'?'File too large: choose a lower mesh detail.':'Could not save ('+(c||e)+')',c!=='declined');return false;}
-  }
-  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},5000);toast('Saved '+name);return true;
-}
-function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes());}
-const DETAIL={l:60000,m:250000,h:1000000};
-function stlBlob(ms){const n=ms.nT,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf),hd='ScanForge laser scan, units mm';for(let i=0;i<hd.length;i++)dv.setUint8(i,hd.charCodeAt(i));dv.setUint32(80,n,true);let o=84;const P=ms.P,I=ms.I;
-  for(let t=0;t<I.length;t+=3){const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;
-    dv.setFloat32(o,nx/l,true);dv.setFloat32(o+4,ny/l,true);dv.setFloat32(o+8,nz/l,true);o+=12;for(const v of[a,b,c]){dv.setFloat32(o,P[v],true);dv.setFloat32(o+4,P[v+1],true);dv.setFloat32(o+8,P[v+2],true);o+=12;}dv.setUint16(o,0,true);o+=2;}
-  return new Blob([buf],{type:'model/stl'});}
-function objBlob(ms){const ch=['# ScanForge laser scan, units mm\n'];let s='';const P=ms.P,I=ms.I;
-  for(let i=0;i<P.length;i+=3){s+='v '+P[i].toFixed(3)+' '+P[i+1].toFixed(3)+' '+P[i+2].toFixed(3)+'\n';if(s.length>1e6){ch.push(s);s='';}}
-  for(let t=0;t<I.length;t+=3){s+='f '+(I[t]+1)+' '+(I[t+1]+1)+' '+(I[t+2]+1)+'\n';if(s.length>1e6){ch.push(s);s='';}}ch.push(s);return new Blob(ch,{type:'text/plain'});}
-function plyBlob(M){const P=modelPoints(M),C=colorsFor(P,M),n=P.length/3,hd=new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment ScanForge laser scan, units mm\nelement vertex '+n+'\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n');
-  const buf=new ArrayBuffer(hd.length+n*15),dv=new DataView(buf);new Uint8Array(buf).set(hd);let o=hd.length;
-  for(let i=0;i<n;i++){dv.setFloat32(o,P[i*3],true);dv.setFloat32(o+4,P[i*3+1],true);dv.setFloat32(o+8,P[i*3+2],true);dv.setUint8(o+12,C[i*3]);dv.setUint8(o+13,C[i*3+1]);dv.setUint8(o+14,C[i*3+2]);o+=15;}return new Blob([buf]);}
-function xyzBlob(M){const ch=[];let s='';const{X,Y,Z}=M;for(let j=0;j<X.length;j++){if(X[j]!==X[j])continue;s+=X[j].toFixed(3)+' '+Y[j].toFixed(3)+' '+Z[j].toFixed(3)+'\n';if(s.length>1e6){ch.push(s);s='';}}ch.push(s);return new Blob(ch,{type:'text/plain'});}
-async function doExport(kind){
-  if(!MODEL||!MODEL.count)return setRes('expRes','Nothing to export yet.','bad');
-  const base='scanforge_'+stamp();setRes('expRes','Building '+kind.toUpperCase()+'…','');await new Promise(r=>setTimeout(r,20));
-  let blob,name;
-  if(kind==='stl'||kind==='obj'){const ms=buildMesh(MODEL,DETAIL[ST.model.detail]||250000);if(!ms)return setRes('expRes','Too few connected points for a mesh. Try PLY points.','bad');blob=kind==='stl'?stlBlob(ms):objBlob(ms);name=base+'.'+kind;setRes('expRes',ms.nT.toLocaleString()+' triangles, '+(blob.size/1048576).toFixed(1)+' MB','ok');}
-  else if(kind==='ply'){blob=plyBlob(MODEL);name=base+'.ply';setRes('expRes',MODEL.count.toLocaleString()+' points','ok');}
-  else{blob=xyzBlob(MODEL);name=base+'.xyz';setRes('expRes',MODEL.count.toLocaleString()+' points','ok');}
-  saveFile(name,blob);
-}
-function profSegments(c){const segs=[];let cur=[];const gap=Math.max(3,5*(Math.abs(median(c.a.slice(1).map((v,i)=>v-c.a[i])))||1));for(let i=0;i<c.a.length;i++){if(cur.length&&Math.abs(c.a[i]-c.a[i-1])>gap){if(cur.length>1)segs.push(cur);cur=[];}cur.push([c.a[i],c.h[i]]);}if(cur.length>1)segs.push(cur);return segs;}
-function dxfText(c){let s='0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n';
-  for(const seg of profSegments(c)){s+='0\nPOLYLINE\n8\nPROFILE\n66\n1\n70\n0\n10\n0.0\n20\n0.0\n30\n0.0\n';for(const q of seg)s+='0\nVERTEX\n8\nPROFILE\n10\n'+q[0].toFixed(4)+'\n20\n'+q[1].toFixed(4)+'\n30\n0.0\n';s+='0\nSEQEND\n8\nPROFILE\n';}
-  return s+'0\nENDSEC\n0\nEOF\n';}
-
-/* ================= persistence of last scan ================= */
-function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('scanforge',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
-async function idbPut(k,v){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);});}
-async function idbGet(k){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('kv','readonly'),r=tx.objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
-function saveLastScan(){idbPut('last',{meta:SCN.meta,profiles:SCN.profiles}).catch(()=>{});}
-async function restoreLastScan(){try{const s=await idbGet('last');if(!s||!s.profiles||!s.profiles.length)return toast('No saved scan',true);SCN.meta=s.meta;SCN.profiles=s.profiles;MODEL=buildModel();setView('3d');glUpload();glFit();toast('Restored '+s.profiles.length+' profiles');}catch(e){toast('Could not restore: '+e.message,true);}}
-
-/* ================= tabs / views / bindings ================= */
-function setTab(t){
-  if(DEMO.on&&t!=='cal'){exitDemo(true);toast('Demo closed');}
-  UI.tab=t;qsa('#tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
-  ['cal','scan','model'].forEach(k=>$('pane-'+k).hidden=k!==t);
-  if(t!=='cal')endRuler();
-  if(t==='model'){if(SCN.profiles.length&&!MODEL&&!SCN.running)MODEL=buildModel();setView('3d');}
-  else if(UI.view==='3d')setView(t==='scan'&&ST.scan.mode==='profile'?'prof':'cam');
-  if(t==='scan'){scanButtons();relabel();}
-  reprocess();drawOverlay();
-}
-function setView(v){
-  UI.view=v;$('viewCam').hidden=v!=='cam';$('view3d').hidden=v!=='3d';$('viewProf').hidden=v!=='prof';
-  qsa('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)));
-  if(v==='3d'){glUpload();if(MODEL&&GLV.cam.dist===400)glFit();}
-  if(v==='prof')drawProfile();if(v==='cam'){$('hud').hidden=!R.W;drawOverlay();}
-}
-function getB(p){const[a,b]=p.split('.');return ST[a][b];}
-function parseV(el,raw){if(el.type==='checkbox')return el.checked;if(raw===''&&el.dataset.bind==='scan.axisZ')return null;if(el.type==='number'||el.type==='range'||/^-?\d+(\.\d+)?$/.test(raw))return raw===''?NaN:+raw;return raw;}
-function setB(p,v){const[a,b]=p.split('.');if(typeof v==='number'&&!fin(v))return;ST[a][b]=v;saveSettings();syncB(p);onBind(p,v);}
-function syncB(p){const v=getB(p);qsa('[data-bind="'+p+'"]').forEach(el=>{if(el.classList.contains('seg'))qsa('button',el).forEach(b=>b.setAttribute('aria-pressed',String(String(b.dataset.v)===String(v))));else if(el.type==='checkbox')el.checked=!!v;else if(document.activeElement!==el||el.type==='range')el.value=v==null?'':v;});applyShows();}
-function syncAll(){const seen=new Set();qsa('[data-bind]').forEach(el=>{const p=el.dataset.bind;if(!seen.has(p)){seen.add(p);syncB(p);}});valLabels();}
-function applyShows(){qsa('[data-show]').forEach(el=>{const[p,vals]=el.dataset.show.split('=');el.hidden=!vals.split('|').includes(String(getB(p)));});}
-function valLabels(){const d=ST.det;$('vK').textContent=' '+fx(+d.k,2);$('vThr').textContent=' '+d.thr;$('vMaxW').textContent=' '+d.maxW;$('vC0').textContent=' '+d.crop0;$('vC1').textContent=' '+d.crop1;qsa('.z0txt').forEach(e=>e.textContent=fx(+ST.rig.Z0,0));}
-function relabel(){
-  const vRig=(ST.det.orient==='h')?'h':(ST.det.orient==='v'?'v':(CW.ref?CW.ref.orient:R.autoOrient));
-  const setSide=(el,o)=>{const b=qsa('button',el);b[0].textContent=o==='v'?'Right':'Below';b[1].textContent=o==='v'?'Left':'Above';};
-  setSide(qsa('.sideSeg')[0],vRig);setSide(qsa('.sideSeg')[1],ST.man.orient);
-  const o=CAL?CAL.orient:'v';[$('linSeg'),qsa('.linSeg2')[0]].forEach(el=>{const b=qsa('button',el);b[0].innerHTML=o==='v'?'&larr; Left':'&uarr; Up';b[1].innerHTML=o==='v'?'Right &rarr;':'Down &darr;';});
-}
-let manLock=false;
-function onBind(p,v){
-  const[a,k]=p.split('.');
-  if(a==='det'){if(k==='step'||k==='proc'){if(k==='proc'&&R.src){const el=srcEl();setFrameSize(R.src==='image'?img.naturalWidth:vid.videoWidth,R.src==='image'?img.naturalHeight:vid.videoHeight);void el;}ensureBuffers();}
-    if(k==='res'&&R.src==='camera')startCamera($('camSel').value||undefined);
-    if(k==='orient'){R.autoOrient=v==='h'?'h':'v';relabel();}
-    valLabels();reprocess();}
-  if(a==='rig'){if(k==='Z0'||k==='b')valLabels();calStatus();if(k==='method'){reprocess();drawOverlay();}if(k==='scale')endRuler();}
-  if(a==='man'&&!manLock){manLock=true;const m=ST.man;
-    if(k==='theta'||k==='b'||k==='ez'){const t=Math.tan(m.theta*DEG);if(t>1e-6){m.Zc=+(m.b/t+(+m.ez||0)).toFixed(1);syncB('man.Zc');}}
-    if(k==='Zc'){const d=m.Zc-(+m.ez||0);if(d>0){m.theta=+(Math.atan(m.b/d)/DEG).toFixed(3);syncB('man.theta');}}
-    if(k==='orient')relabel();manLock=false;}
-  if(a==='scan'){if(k==='mode'){if(UI.tab==='scan')setView(v==='profile'?'prof':'cam');drawOverlay();}
-    if(k==='motion'||k==='mode'){scanButtons();}
-    if(['trev','degStep','speed','mmStep','rot','lin','axisZ','axisX','pitch'].includes(k)){if(k==='axisZ'||k==='axisX'||k==='pitch'){if(k==='pitch')ST.scan.axisDir=null;drawOverlay();}if(!SCN.running)scheduleModel();}}
-  if(a==='model'){$('vPs').textContent=' '+ST.model.psize;if(k==='psize'||k==='view'||k==='colorH'){if(k==='psize')glDraw();else glUpload();}else scheduleModel();renderModelPane();}
-}
-function initBindings(){
-  qsa('[data-bind]').forEach(el=>{const p=el.dataset.bind;
-    if(el.classList.contains('seg'))el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;setB(p,parseV(b,b.dataset.v));});
-    else el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>setB(p,parseV(el,el.value)));
-    if(el.type==='number')el.addEventListener('blur',()=>syncB(p));});
-  syncAll();
-}
-
-/* ================= wiring ================= */
-function updateSrcInfo(){
-  const t=R.src==='demo'?'Demo rig · '+R.W+'×'+R.H:R.src==='camera'?'Camera · '+R.W+'×'+R.H:R.src==='video'?'Video · '+R.W+'×'+R.H+' · '+fx(vid.duration||0,1)+' s':R.src==='image'?'Photo'+(R.images.length>1?'s ('+R.images.length+')':'')+' · '+R.W+'×'+R.H:'No source';
-  $('srcInfo').textContent=t;$('srcChip').textContent=R.src?t.split(' · ')[0]:'No source';$('srcChip').className='chip'+(R.src?' ok':'');
-  scanButtons();
-}
-function wire(){
-  const tpl=$('diagramTpl').innerHTML;qsa('[data-diagram]').forEach((el,i)=>{el.innerHTML=tpl.replace(/hatch/g,'hatch'+i);});
-  qsa('[data-pic]').forEach(el=>{el.innerHTML=$('pic-'+el.dataset.pic).innerHTML;});
-  qsa('#tabs [data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
-  $('btnCollapse').addEventListener('click',()=>{$('app').classList.toggle('collapsed');setTimeout(()=>{drawOverlay();glDraw();drawProfile();},60);});
-  qsa('#viewSeg button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
-  $('calChip').addEventListener('click',()=>setTab('cal'));
-  $('btnCam').addEventListener('click',()=>startCamera());$('btnCam2').addEventListener('click',()=>startCamera($('camSel').value||undefined));
-  $('camSel').addEventListener('change',e=>startCamera(e.target.value||undefined));
-  [$('fileIn'),$('fileIn2')].forEach(el=>el.addEventListener('change',e=>{openFiles(e.target.files);e.target.value='';}));
-  $('photosIn').addEventListener('change',e=>{photosAsSteps(e.target.files);e.target.value='';});
-  $('btnSheet').addEventListener('click',()=>saveFile('scanforge_calibration_sheet_A4.pdf',sheetPDF()));
-  $('btnPose').addEventListener('click',capturePose);
-  $('btnPoseUndo').addEventListener('click',()=>{BW.poses.pop();renderPoses();setRes('boardRes',BW.poses.length?'Last pose removed.':'','');if(BW.poses.length>=3)solveBoardUI();});
-  $('btnGoScan2').addEventListener('click',()=>setTab('scan'));
-  qsa('[data-zero]').forEach(b=>b.addEventListener('click',()=>{const z=centerZ();if(!CAL||z==null)return toast('Point the laser at the surface first',true);CAL.Zref=z;store.set('sf.calib',CAL);renderCalTable();toast('Height zero set at '+fx(z,1)+' mm');}));
-  $('btnDemo').addEventListener('click',startDemo);$('btnDemo2').addEventListener('click',()=>DEMO.on?exitDemo():startDemo());
-  $('btnGoScan').addEventListener('click',()=>{if(DEMO.on)exitDemo();else setTab('scan');});
-  qsa('[data-demo]').forEach(b=>{const a=b.dataset.demo;
-    if(a==='block'){b.addEventListener('click',()=>{DEMO.block=!DEMO.block;b.setAttribute('aria-pressed',String(DEMO.block));});return;}
-    if(a==='exit'){b.addEventListener('click',()=>exitDemo());return;}
-    let t1=0,t2=0;const stop=()=>{clearTimeout(t1);clearInterval(t2);};
-    b.addEventListener('pointerdown',e=>{e.preventDefault();stop();demoAct(a);t1=setTimeout(()=>{t2=setInterval(()=>demoAct(a),70);},380);});
-    ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
-    b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();demoAct(a);}});});
-  qsa('[data-goto]').forEach(b=>b.addEventListener('click',()=>setCalStep(+b.dataset.goto)));
-  $('btnRef').addEventListener('click',captureRef);$('btnBlock').addEventListener('click',captureBlock);
-  $('btnFreeze').addEventListener('click',()=>CW.ruler.on?endRuler():startRuler());$('btnRulerOk').addEventListener('click',useRuler);
-  $('btnFov').addEventListener('click',()=>useFov(false));$('btnFeq').addEventListener('click',()=>useFov(true));
-  $('btnManual').addEventListener('click',()=>{try{applyCal(solveManual(ST.man,R.W,R.H));renderCalTable();toast('Manual calibration applied');}catch(e){toast(e.message,true);}});
-  $('btnCalExp').addEventListener('click',()=>{if(!CAL)return toast('No calibration yet',true);saveFile('scanforge_calibration_'+stamp()+'.json',new Blob([JSON.stringify(CAL,null,1)],{type:'application/json'}));});
-  $('calImp').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const c=validCal(JSON.parse(await f.text()));if(!c)throw new Error('Not a ScanForge calibration');applyCal(calDerived(c));renderCalTable();calStatus();toast('Calibration imported');}catch(err){toast(err.message,true);}});
-  $('btnCalReset').addEventListener('click',()=>{CW.ref=null;CW.block=null;CW.fRel={ruler:null,fov:null};CW.err='';['refRes','blockRes','rulerRes','fovRes'].forEach(id=>setRes(id,''));setCalStep(2);calStatus();renderCalTable();});
-  // ruler drag on the overlay
-  const ov=$('ovl');
-  ov.addEventListener('pointerdown',e=>{if(!CW.ruler.on)return;const q=imgPt(e),m=viewMap(ov);let bi=-1,bd=1e9;CW.ruler.m.forEach((p,i)=>{const d=Math.hypot(p[0]-q[0],p[1]-q[1])*m.sc;if(d<bd){bd=d;bi=i;}});if(bd>60)return;CW.ruler.drag=bi;ov.setPointerCapture(e.pointerId);CW.ruler.m[bi]=q;drawOverlay();drawLoupe(q,e);});
-  ov.addEventListener('pointermove',e=>{if(!CW.ruler.on||CW.ruler.drag<0)return;const q=imgPt(e);CW.ruler.m[CW.ruler.drag]=q;drawOverlay();drawLoupe(q,e);});
-  const endDrag=()=>{CW.ruler.drag=-1;$('loupe').hidden=true;};ov.addEventListener('pointerup',endDrag);ov.addEventListener('pointercancel',endDrag);
-  // transport
-  $('tPlay').addEventListener('click',()=>{if(R.src!=='video'||SCN.running)return;if(vid.paused){vid.playbackRate=1;vid.play();}else vid.pause();});
-  $('tSeek').addEventListener('input',e=>{if(R.src==='video'&&vid.duration&&!SCN.running)vid.currentTime=+e.target.value/1000*vid.duration;});
-  const stepF=d=>{if(R.src==='video'&&!SCN.running){vid.pause();vid.currentTime=clamp(vid.currentTime+d/30,0,vid.duration||0);}else if(R.src==='image'&&R.images.length>1&&!SCN.running)showImage((R.imgIdx+d+R.images.length)%R.images.length);};
-  $('tPrev').addEventListener('click',()=>stepF(-1));$('tNext').addEventListener('click',()=>stepF(1));
-  vid.addEventListener('seeked',()=>{if(R.src==='video'&&vid.paused)onFrame(vid.currentTime,true);updateTransport();});
-  ['timeupdate','play','pause'].forEach(ev=>vid.addEventListener(ev,updateTransport));
-  vid.addEventListener('ended',()=>{if(SCN.running)stopScan('end of video');});
-  vid.addEventListener('resize',()=>{if(R.src&&vid.videoWidth){setFrameSize(vid.videoWidth,vid.videoHeight);}});
-  // scan
-  $('btnScan').addEventListener('click',()=>{if(SCN.running)stopScan();else if(scanReady())startScan();else toast(!CAL?'Calibrate first':!R.W?'Start the camera or open a video first':'Frame shape differs from the calibration',true);});
-  $('btnStep').addEventListener('click',captureStep);
-  $('btnTimer').addEventListener('click',()=>{const b=$('btnTimer');if(!UI.timerT0){UI.timerT0=performance.now();b.textContent='Stop';toast('Tap Stop when the turntable has made one full turn');}else{const s=(performance.now()-UI.timerT0)/1000;UI.timerT0=0;b.textContent='Time it';if(s>1)setB('scan.trev',+s.toFixed(2));}});
-  $('btnPin').addEventListener('click',axisFromPin);
-  $('btnAxReset').addEventListener('click',()=>{Object.assign(ST.scan,{axisZ:null,axisX:0,axisY:0,axisDir:null});saveSettings();syncAll();setRes('axRes','Axis reset to the calibration default.','');scheduleModel();drawOverlay();});
-  $('btnProf').addEventListener('click',captureProfile);
-  $('btnDxf').addEventListener('click',()=>{if(PROF.cur)saveFile('scanforge_profile_'+stamp()+'.dxf',new Blob([dxfText(PROF.cur)],{type:'application/dxf'}));});
-  $('btnPcsv').addEventListener('click',()=>{if(!PROF.cur)return;let s='x_along_mm,height_mm\n';PROF.cur.a.forEach((a,i)=>{s+=a.toFixed(4)+','+PROF.cur.h[i].toFixed(4)+'\n';});saveFile('scanforge_profile_'+stamp()+'.csv',new Blob([s],{type:'text/csv'}));});
-  $('prof').addEventListener('pointerdown',profTap);
-  $('btnAspect').addEventListener('click',()=>{PROF.stretch=!PROF.stretch;$('btnAspect').textContent=PROF.stretch?'True scale 1:1':'Stretch height';drawProfile();});
-  $('btnMeasClr').addEventListener('click',()=>{PROF.meas=[];drawProfile();});
-  // model
-  qsa('[data-exp]').forEach(b=>b.addEventListener('click',()=>doExport(b.dataset.exp)));
-  qsa('[data-cam]').forEach(b=>b.addEventListener('click',()=>glView(b.dataset.cam)));
-  $('btnRestore').addEventListener('click',restoreLastScan);
-  $('btnClear').addEventListener('click',()=>{if(SCN.running)return;SCN.profiles=[];SCN.meta=null;MODEL=null;glUpload();renderModelPane();toast('Scan cleared');});
-  // keyboard: space/enter for step capture
-  document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if((e.code==='Space'||e.code==='Enter')&&UI.tab==='scan'){if(SCN.running&&SCN.meta.motion==='step'){e.preventDefault();captureStep();}}});
-  window.addEventListener('resize',()=>{drawOverlay();glDraw();if(UI.view==='prof')drawProfile();});
-  if(window.ResizeObserver)new ResizeObserver(()=>{drawOverlay();glDraw();if(UI.view==='prof')drawProfile();}).observe($('stage'));
-  idbGet('last').then(s=>{if(s&&s.profiles&&s.profiles.length)$('btnRestore').hidden=false;}).catch(()=>{});
-  if(inViewer())window.claude.use('downloads').then(ns=>{DL=ns;}).catch(()=>{DL=null;});
-}
-
-/* ================= start ================= */
-wire();initBindings();relabel();updateCalChip();renderCalTable();calStatus();renderDone();renderPoses();renderModelPane();
-setTab(CAL?'scan':'cal');setCalStep(CAL&&CAL.method==='guided'?4:1);setView('cam');
-if(CAL&&ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(CAL.Zc,1)+' mm)';
-if(inViewer())$('startMsg').textContent='Inside the Claude viewer the camera is blocked: open a recorded video or photos, or host this file on HTTPS for live scanning.';
-window.__SF={ST,R,CW,SCN,PROF,BW,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
-}
-</script>
-</body>
-</html>
+function arrow(g,x1,y1,x2,y2,col){const a=Math.atan2(y2-y1,x2-x1),h=12;g.strokeStyle=col;g.fillStyle=
