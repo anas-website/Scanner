@@ -46,6 +46,10 @@ button.chip{cursor:pointer}
 .hud .big{font:800 30px/1 "Sofia Sans Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums;margin-bottom:3px}
 .hud .big small{font-size:15px;font-weight:700;color:#aab2b9;margin-left:3px}
 .hud .dim{color:#aab2b9}
+.torchBtn{position:absolute;left:8px;bottom:8px;z-index:5;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:12px;font:600 14px/1 inherit;cursor:pointer}
+.torchBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.torchBtn[data-state=on]{background:#ffc23d;border-color:#ffc23d;color:#17130a}
+.torchBtn[data-state=none]{color:#ffb0a3}
 .rec{position:absolute;left:50%;transform:translateX(-50%);bottom:66px;z-index:5;border-radius:18px;padding:7px 14px;font:700 15px/1 "Sofia Sans Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rec.lost::before{background:var(--warn);animation:none}
 .rec::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:8px;vertical-align:1px;animation:pulse 1s infinite}
@@ -214,6 +218,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
     <canvas id="ovl"></canvas>
     <div class="hud glass" id="hud" hidden><div class="big" id="hudBig">–</div><div id="hudL1"></div><div class="dim" id="hudL2"></div></div>
     <div class="rec glass" id="rec" hidden></div>
+    <button class="torchBtn glass" id="btnTorch" type="button" hidden aria-pressed="false" data-state="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5h8V6l-2 3v10.5a2 2 0 0 1-4 0V9L8 6z"/><path d="M8 6h8M12 12v2.5"/></svg><span id="torchTx">Torch off</span></button>
     <canvas id="loupe" width="240" height="240" hidden></canvas>
     <div id="startPane">
       <div class="pic" data-pic="free"></div>
@@ -471,7 +476,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       <p class="need">Works like the laser mode of a Creality Raptor: the shiny markers tell the app where the phone is, so you can walk around the object. The laser must stay fixed to the phone, as it was when you calibrated.</p>
       <ol class="how">
         <li>Stick the markers in a random pattern (never a grid), 20 to 50&nbsp;mm apart, on the table around the object and on its large flat faces.</li>
-        <li>Aim at a <b>flat area with 8 or more markers</b>, with the red line on that surface, and tap <b>Start scan</b>.</li>
+        <li>The torch comes on by itself here and makes the markers shine (button at the bottom left of the picture). Aim at a <b>flat area with 8 or more markers</b>, with the red line on that surface, and tap <b>Start scan</b>.</li>
         <li>Slide the phone slowly sideways, about a hand&rsquo;s width, until it says <b>Tracking</b>.</li>
         <li>Sweep the red line over the object and walk around it. Keep 6 or more markers in view and move about 5&nbsp;cm a second. Green shows what is already scanned.</li>
         <li>You can raise, lower or pull back the phone freely. Just keep <b>part of the red line on the flat surface with the markers</b>: that is what holds the scan on the object.</li>
@@ -480,6 +485,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       <p class="hint">Markers with a black ring are recognised in normal light too; the torch only makes it easier.</p>
       <p class="hint">No flat area with markers? Lay the calibration board beside the object and start with the whole board in view.</p>
       <label class="check"><input type="checkbox" data-bind="scan.torch"> Torch on (makes the markers shine)</label>
+      <p class="hint" id="torchMsg" hidden></p>
       <div class="field"><label for="mkD">Marker size (mm)<small>Diameter of the shiny dot</small></label><input id="mkD" type="number" inputmode="decimal" step="0.5" min="2" max="20" data-bind="scan.mk"></div>
       <p class="hint" id="verLine"></p>
     </div>
@@ -669,7 +675,7 @@ const sgn=x=>x<0?-1:1;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 
 const DEF={
-  det:{orient:'auto',k:0.8,thr:60,maxW:40,step:2,crop0:0,crop1:100,zMin:60,zMax:2000,jump:6,proc:1280,res:'1280'},
+  det:{orient:'auto',k:0.8,thr:60,maxW:40,step:2,crop0:0,crop1:100,zMin:60,zMax:2000,jump:6,proc:1280,res:'1280',cam:''},
   v:2,
   rig:{method:'creality',side:1,b:100,Z0:370,ez:0,nAvg:15,T:30,Tback:false,ruler:100,fov:41,feq:26,scale:'block',ab:170,cbW:175,cbAuto:true},
   man:{orient:'v',side:1,b:100,theta:15.12,Zc:370,ez:0,fov:41},
@@ -1014,7 +1020,7 @@ function stopSource(){
   if(R.stream){R.stream.getTracks().forEach(t=>t.stop());R.stream=null;R.track=null;}
   vid.pause();vid.srcObject=null;vid.removeAttribute('src');try{vid.load();}catch(e){}
   R.urls.forEach(u=>URL.revokeObjectURL(u));R.urls=[];
-  R.src=null;R.frozen=null;CW.ruler.on=false;R.images=[];R.W=R.H=0;R.pos=null;R.align=null;R.blockMask=null;R.hasCam=false;R.camN=0;R.validN=0;
+  R.src=null;TORCH.gen++;TORCH.state='off';TORCH.want=false;torchUI();R.frozen=null;CW.ruler.on=false;R.images=[];R.W=R.H=0;R.pos=null;R.align=null;R.blockMask=null;R.hasCam=false;R.camN=0;R.validN=0;
   $('transport').hidden=true;
 }
 function waitDims(el,ev){return new Promise(res=>{if(el.videoWidth)return res();const h=()=>{el.removeEventListener(ev,h);res();};el.addEventListener(ev,h);setTimeout(res,4000);});}
@@ -1027,8 +1033,9 @@ async function startCamera(deviceId){
   stopSource();
   const r=String(ST.det.res),dims=r==='1920'?[1920,1080]:r==='640'?[640,480]:[1280,720];
   const c={audio:false,video:{width:{ideal:dims[0]},height:{ideal:dims[1]},frameRate:{ideal:30}}};
-  if(deviceId)c.video.deviceId={exact:deviceId};else c.video.facingMode={ideal:'environment'};
-  try{R.stream=await navigator.mediaDevices.getUserMedia(c);}
+  const mem=!deviceId&&ST.det.cam?ST.det.cam:'';      // the camera chosen last time (a calibration belongs to one camera)
+  if(deviceId||mem)c.video.deviceId={exact:deviceId||mem};else c.video.facingMode={ideal:'environment'};
+  try{try{R.stream=await navigator.mediaDevices.getUserMedia(c);}catch(e0){if(!mem)throw e0;delete c.video.deviceId;c.video.facingMode={ideal:'environment'};ST.det.cam='';saveSettings();R.stream=await navigator.mediaDevices.getUserMedia(c);}}
   catch(e){
     msg.textContent=(e&&e.name==='NotAllowedError'?'Camera permission was refused or this viewer blocks the camera (the Claude app does). ':'Camera failed: '+(e&&e.message||e)+'. ')+'Host the file on HTTPS for live scanning, or open a recorded video or photos here.';
     $('startPane').hidden=false;setView('cam');return;
@@ -1039,7 +1046,9 @@ async function startCamera(deviceId){
   await waitDims(vid,'loadedmetadata');
   R.src='camera';setFrameSize(vid.videoWidth,vid.videoHeight);
   $('startPane').hidden=true;msg.textContent='';
-  startLoop();listCameras();buildCamControls();setView('cam');R.torchOn=false;syncTorch(true);
+  TORCH.other=null;TORCH.probed=false;
+  if(CAL&&CAL.cam==null&&!deviceId&&!mem&&R.track&&R.track.label&&!DEMO.on){CAL.cam=R.track.label;store.set('sf.calib',CAL);}      // a calibration from before this was noted: it was made with the camera that opens by default
+  startLoop();listCameras();buildCamControls();setView('cam');R.camAdv={};TORCH.gen++;TORCH.want=false;TORCH.state='off';syncTorch(true);
   if(R.track)R.track.addEventListener('ended',()=>{if(R.src==='camera'){toast('Camera stopped',true);updateSrcInfo();}});
 }
 async function openFiles(fl){
@@ -1099,7 +1108,7 @@ function buildCamControls(){
   if(!parts.length)parts.push('<p class="hint">This browser exposes no camera controls (iPhone Safari never does). Dim the room, or record a video in the camera app with exposure locked low and open it here.</p>');
   else parts.push('<p class="hint">Lock focus at the scan distance before calibrating: refocusing shifts the scale slightly.</p>');
   box.innerHTML=parts.join('');
-  const apply=c=>tr.applyConstraints({advanced:[c]}).catch(e=>toast('Camera refused: '+(e.message||e),true));
+  const apply=c=>{if(c.focusMode!=='single-shot'){R.camAdv=Object.assign(R.camAdv||{},c);if(c.exposureMode==='continuous')delete R.camAdv.exposureTime;}return camPush(c).catch(e=>toast('Camera refused: '+(e.message||e),true));};
   const ce=$('cExp');
   if(ce){const lo=Math.log(Math.max(1,caps.exposureTime.min)),hi=Math.log(caps.exposureTime.max),toV=x=>Math.exp(lo+(hi-lo)*x/1000);
     const cur=st.exposureTime||Math.exp((lo+hi)/2);ce.value=Math.round((Math.log(cur)-lo)/(hi-lo)*1000);$('vExp').textContent=' '+fx(toV(+ce.value)/10,1)+' ms';
@@ -1310,7 +1319,7 @@ function trySolve(){
   }catch(e){CW.err=e.message;toast(e.message,true);}
   renderCalTable();calStatus();renderDone();
 }
-function applyCal(cal){CAL=cal;if(!DEMO.on)store.set('sf.calib',cal);checkAspect();updateCalChip();if(ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(cal.Zc,1)+' mm)';reprocess();}
+function applyCal(cal){if(cal&&R.src==='camera'&&R.track&&!DEMO.on)cal.cam=R.track.label||'';CAL=cal;if(!DEMO.on)store.set('sf.calib',cal);checkAspect();updateCalChip();if(ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(cal.Zc,1)+' mm)';reprocess();}
 function calRows(c){
   if(!c)return'';const W=c.W,H=c.H,f=c.fRel*W,fovW=2*Math.atan(W/2/f)/DEG,fovH=2*Math.atan(H/2/f)/DEG;
   const rows=[['Line',c.orient==='v'?'vertical':'horizontal'],['Laser side',sideName(c.orient,c.side)],['Focal length',fx(f,1)+' px @ '+W+'×'+H],['FOV width × height',fx(fovW,1)+'° × '+fx(fovH,1)+'°'],['Scale from',c.fSrc||'–'],
@@ -1804,12 +1813,12 @@ function stopScan(why){
   const done=extra=>{SCN.busy=false;scanButtons();if(fh)uiFrame(true);
     if(fh&&FH.map.length){let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const p of FH.map){a=Math.min(a,p.X[0]);b=Math.max(b,p.X[0]);c=Math.min(c,p.X[1]);d=Math.max(d,p.X[1]);}SCN.meta.fhBox=[a-30,b+30,c-30,d+30];}
     const noSize=fh&&n&&!FH.scaled;
-    setRes('scanRes',n?'Scan finished: '+n+' profiles'+(why?' ('+why+')':'')+'.'+(extra||'')+(noSize?' The true size could not be set: during the scan, let the red line lie on the flat surface with the markers for a few seconds.':''):fh?(FH.pose?'No laser line was seen while tracking. Check the line detection.':'Tracking never started. Start on a flat area with 8 or more markers, red line on the surface, and slide the phone sideways.'):'No profiles captured. Check that the line is detected and calibrated.',n?(noSize?'warn':'ok'):'bad');
+    setRes('scanRes',n?'Scan finished: '+n+' profiles'+(why?' ('+why+')':'')+'.'+(extra||'')+(noSize?' The true size could not be set: during the scan, let the red line lie on the flat surface with the markers for a few seconds.':''):fh?(FH.pose?'No laser line was seen while tracking. Check the line detection.':'Tracking never started. Start on a flat area with 8 or more markers, red line on the surface, and slide the phone sideways. If it keeps happening, tap Save scan report: the file shows what the camera saw.'):'No profiles captured. Check that the line is detected and calibrated.',n?(noSize?'warn':'ok'):'bad');
     if(n){saveLastScan();MODEL=buildModel();setTab('model');setView('3d');glFit();}};
   const doneMk=r=>{SCN.busy=false;const nm=r?FH.map.length:0;
     if(nm>=6){fhSaveMarkers();MODEL=markerModel();SCN.profiles=[];renderModelPane();glUpload();glFit();
       setRes('scanRes',nm+' markers captured'+(FH.scaled?'.':'. Their true size is set as soon as the red line is on the flat surface.')+' Now switch the laser on and tap 2 · Scan surface.','ok');}
-    else setRes('scanRes',FH.pose?'Too few markers were captured. Walk around more slowly and keep 6 or more in view.':'No markers were captured. Aim at a flat area with 8 or more markers and slide the phone sideways.','bad');
+    else setRes('scanRes',FH.pose?'Too few markers were captured. Walk around more slowly and keep 6 or more in view.':'No markers were captured. Aim at a flat area with 8 or more markers and slide the phone sideways. If it keeps happening, tap Save scan report: the file shows what the camera saw.','bad');
     scanButtons();uiFrame(true);};
   const refine=()=>{let r=null;const t1=performance.now();try{r=fhRefine();}catch(e){console.error(e);}FH.ref=r?{rms:r.rms,kf:r.kf,its:r.ba.its,c0:r.ba.cStart,c1:r.ba.cEnd,drop:r.drop,floor:r.floor,scale:r.scale,scaleN:r.scaleN,f:r.f,df:r.df,fLo:r.fLo,fHi:r.fHi,fOwn:r.fOwn,fMod:r.fMod,lz:r.lz,an:r.an,ms:performance.now()-t1}:null;return r;};
   if(mk){SCN.busy=true;scanButtons();setRes('scanRes','Refining the marker map…','');setTimeout(()=>doneMk(refine()),30);}
@@ -1869,7 +1878,7 @@ function scanButtons(){
   st.hidden=!step;qsa('#detBox input, #detBox button, #camBox select, #camBox button').forEach(el=>el.disabled=run);
   $('btnMk').hidden=run||SCN.busy;$('btnMk').textContent=MK.map?'Scan the markers again':'1 · Scan markers only (optional)';$('mkRow').hidden=!MK.map||run;if(MK.map)$('mkInfo').textContent=MK.map.length+' markers captured'+(MK.scaled?'':' (size not set yet)');
   $('rateF').hidden=R.src!=='video';updatePhotosRow();
-  $('diagRow').hidden=run||!!SCN.busy||!(SCN.meta&&SCN.meta.mode==='freehand'&&ST.scan.mode==='freehand'&&FH.frames.length>1);
+  $('diagRow').hidden=run||!!SCN.busy||!(SCN.meta&&SCN.meta.mode==='freehand'&&ST.scan.mode==='freehand'&&FH.fi>0);
 }
 function updatePhotosRow(){$('photosRow').hidden=!(ST.scan.motion==='step'&&ST.scan.mode!=='profile'&&ST.scan.mode!=='freehand');}
 let wl=null;async function wake(on){try{if(on&&'wakeLock'in navigator)wl=await navigator.wakeLock.request('screen');else if(!on&&wl){await wl.release();wl=null;}}catch(e){}}
@@ -2518,7 +2527,7 @@ function freehandFrame(data,t){
   let f=FH.f||m.cal.fRel*W,fNew=0;const fc0=m.cal.fRel*W,cx=W/2,cy=H/2,L=Math.max(W,H),o=detOpts(),rM=Math.max(6,0.0105*L),k1=Math.max(3,0.003*L),k2=Math.max(2,0.002*L);
   FH.fi++;
   const line=R.pos?{pos:R.pos,orient:R.posOrient,step:o.step}:null,dets=detectMarkers(data,W,H,line),st=new Uint8Array(dets.length);
-  FH.dets=dets;FH.mstat=st;if(FH.fi===1)fhSnap('start');
+  FH.dets=dets;FH.mstat=st;if(FH.fi===1)fhSnap('start');else if(FH.fi===45&&!FH.pose)fhSnap('waiting');
   const cam=R.hasCam&&R.camN>=8&&R.pos&&R.pos.length===m.nS?fhMaskCam(dets,m):null;
   const vf=fhFlow(dets,t,cx,cy,L),unskew=(u,v)=>{const x=u-cx,y=v-cy,tau=FH.rs[0]*(u/W-0.5)+FH.rs[1]*(v/H-0.5);return[u-tau*(vf[0]*x+vf[1]*y+vf[2]),v-tau*(vf[3]*x+vf[4]*y+vf[5])];};FH.vfNow=vf;FH.rsNow=FH.rs.slice();
   for(const d of dets){d.ur=d.u;d.vr=d.v;if(vf){const q=unskew(d.u,d.v);d.u=q[0];d.v=q[1];}}      // rolling shutter: every marker to where it was at the moment the middle of the picture was read
@@ -2814,11 +2823,11 @@ function fhRefine(){
   return{rms:n?Math.sqrt(e2/n):NaN,kf:kf.length,ba,drop,floor:lv?lv.inl:0,scale:lv?lv.s:1,scaleN:lv?lv.sn:0,f,df:f/fc-1,fLo:fRange[0],fHi:fRange[1],fOwn:oi.length,fMod:fmod,rs:(FH.rs||[0,0]).slice(),lz:FH.lz?{ang:FH.lz.ang,rms:FH.lz.rms,n:FH.lz.n,nF:FH.lz.nF,conf:FH.lz.conf,cal:!!FH.lz.cal,fb:!!FH.lz.fb}:null,an:an?{sig:an.sig,nA:an.nA,nA0:an.nA0||0,nB:an.nB,none:an.none,pred:an.pred||null,two:an.w.filter(a=>a&&a.two).length}:null};
 }
 /* ---- scan report: everything needed to look at a scan afterwards (and a few small camera pictures) ---- */
-const SF_VER='28 Nov 2026 · d';
+const SF_VER='29 Nov 2026 · a';
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s);}
 function unb64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
 function fhSnap(tag){
-  const S=FH.snaps;if(!S||S.length>=5||S.some(q=>q.tag===tag)||R.src==='demo')return;
+  const S=FH.snaps;if(!S||S.length>=6||S.some(q=>q.tag===tag)||R.src==='demo')return;
   try{const w=Math.round(R.W*Math.min(1,720/Math.max(R.W,R.H))),h=Math.round(R.H*w/R.W),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(pcan,0,0,w,h);
     const r1=v=>+v.toFixed(1);S.push({tag,fi:FH.fi,state:FH.state,img:c.toDataURL('image/jpeg',0.6),dets:(FH.dets||[]).map(d=>[r1(d.u),r1(d.v),r1(d.r),d.ring?1:0]),onLine:((FH.dets&&FH.dets.onLine)||[]).map(d=>[r1(d.u),r1(d.v),r1(d.r)]),stat:Array.from(FH.mstat||[])});}catch(e){}
 }
@@ -2829,7 +2838,7 @@ function fhReport(){
   let tr=null;try{const t=R.track;if(t)tr={label:t.label,settings:t.getSettings?t.getSettings():null};}catch(e){}
   const flat=(a,g)=>{const o=[];for(const q of a)for(const v of q)o.push(g(v));return o;};
   return{app:'ScanForge',ver:SF_VER,ua:navigator.userAgent,when:new Date().toISOString(),screen:[screen.width,screen.height,window.devicePixelRatio||1],
-    video:{W:R.W,H:R.H,src:R.src,fps:r2(R.fps||0),track:tr},st:{det:ST.det,scan:ST.scan,rig:{method:ST.rig.method,cbW:ST.rig.cbW}},
+    video:{W:R.W,H:R.H,src:R.src,fps:r2(R.fps||0),track:tr,torch:{state:TORCH.state,want:TORCH.want,can:torchCan(R.track),probed:TORCH.probed,other:TORCH.other?TORCH.other.label:null}},st:{det:ST.det,scan:ST.scan,rig:{method:ST.rig.method,cbW:ST.rig.cbW}},
     meta:{mode:m.mode,motion:m.motion,W:m.W,H:m.H,nS,step:m.step,orient:m.orient,mkOnly:!!m.mkOnly,src:m.src,date:m.date,cal:m.cal,fhBox:m.fhBox||null,fhBoard:m.fhBoard||null},
     fh:{anchor:FH.anchor,scaled:FH.scaled,saved:FH.saved,f:FH.f,rs:FH.rs,rsLive:FH.rsLive,rsA:FH.rsA,rawObs:true,fi:FH.fi,nLost:FH.nLost,ref:FH.ref,rb:FH.rb,lz:FH.lz,ms:r2(FH.ms||0),
       map:FH.map.map(q=>({id:q.id,X:q.X.map(r2),n:q.n,seen:q.seen,exp:q.exp})),
@@ -2862,10 +2871,11 @@ function fhPreview(data){
 function updateFhCoach(){
   if(!CAL)return coach('coachF','warn','Calibrate first, on the Creality board.','warn');
   if(!R.W)return coach('coachF','info','Start the camera, or open a video filmed with the torch on.','');
+  if(R.src==='camera'&&R.track&&CAL.cam&&R.track.label&&CAL.cam!==R.track.label&&!SCN.running)return coach('coachF','warn','This is not the camera you calibrated with (<b>'+String(CAL.cam).replace(/[<>&]/g,'')+'</b>). Calibrate once more with this camera, or choose the other one under Camera.','warn');
   if(SCN.busy)return coach('coachF','info','Refining the scan…','');
   if(SCN.running&&SCN.meta.mode==='freehand'){const n=FH.map.length,s=FH.state,I=FH.init,w=I?I.why:'';
     const mo=SCN.meta.mkOnly;
-    if(s==='seek')return coach('coachF','info','Aim at a <b>flat area with 8 or more markers</b>'+(mo?'. ':', red line on that surface. ')+FH.dets.length+' marker'+(FH.dets.length===1?'':'s')+' in view'+(!mo&&R.camN<8?', no red line':'')+'.','');
+    if(s==='seek')return coach('coachF','info','Aim at a <b>flat area with 8 or more markers</b>'+(mo?'. ':', red line on that surface. ')+FH.dets.length+' marker'+(FH.dets.length===1?'':'s')+' in view'+(!mo&&R.camN<8?', no red line':'')+'.'+(R.src==='camera'&&TORCH.state!=='on'&&FH.dets.length<8?' The torch is off.':''),'');
     if(s==='init'){if(w==='flat')return coach('coachF','warn','These markers are not on one flat surface. Start on the table or floor beside the object.','warn');
       if(w==='laser')return coach('coachF','warn','Keep the red line on the flat surface with the markers, not on the object.','warn');
       return coach('coachF','right','Markers found. Now <b>slide the phone slowly sideways</b>, about a hand’s width, without tilting it.','');}
@@ -2877,7 +2887,8 @@ function updateFhCoach(){
   const pv=FH.pv,k=pv.dets?pv.dets.length:0;
   if(MK.map)return coach('coachF','check',MK.map.length+' markers are captured. Aim at them ('+k+' in view) and tap <b>Scan surface</b>.','ok');
   if(pv.sh)return coach('coachF','check','Calibration board in view: the scan will start from it. '+k+' markers seen. Tap <b>Start scan</b>.','ok');
-  if(k<8)return coach('coachF',k?'info':'warn',(k?k+' marker'+(k===1?'':'s')+' in view. ':'No markers seen. ')+'Aim at a flat area with 8 or more markers'+(ST.scan.torch?'.':' and switch the torch on.'),k?'':'warn');
+  if(k<8&&R.src==='camera'&&TORCH.state==='none'&&TORCH.other)return coach('coachF','warn',(k?k+' marker'+(k===1?'':'s')+' in view. ':'No markers seen. ')+'The markers need the torch to shine, and the torch of this phone is on another camera (<b>'+String(TORCH.other.label).replace(/[<>&]/g,'')+'</b>). After switching, calibrate once more with that camera.<br><button class="btn sm" style="margin-top:10px" type="button" data-act="torchcam">Use that camera</button>','warn');
+  if(k<8)return coach('coachF',k?'info':'warn',(k?k+' marker'+(k===1?'':'s')+' in view. ':'No markers seen. ')+'Aim at a flat area with 8 or more markers'+(R.src==='camera'&&TORCH.state==='none'?'. This phone gives the browser no torch: hold a small lamp right beside the camera lens.':R.src==='camera'&&TORCH.state!=='on'?' and switch the torch on (button at the bottom left of the picture).':'.'),k?'':'warn');
   coach('coachF','check',k+' markers in view. Keep the red line on the flat surface and tap <b>Start scan</b>.','ok');
 }
 function drawDistBar(g,z){   // working distance: green = the range that was calibrated
@@ -2889,15 +2900,71 @@ function drawDistBar(g,z){   // working distance: green = the range that was cal
   if(zc!=null){const y=yOf(zc),okz=zc>=zr[0]&&zc<=zr[1];g.fillStyle=okz?'#fff':'#ffc23d';g.beginPath();g.moveTo(bx-3,y);g.lineTo(bx-13,y-6);g.lineTo(bx-13,y+6);g.closePath();g.fill();
     if(!okz){g.font='700 12.5px Instrument Sans, sans-serif';const tx=zc<zr[0]?'too close':'too far';g.fillText(tx,bx-18-g.measureText(tx).width,y+4);}}
 }
-function syncTorch(quiet){   // torch only while handheld scanning: it would glare on the calibration board
-  const want=UI.tab==='scan'&&ST.scan.mode==='freehand'&&!!ST.scan.torch;if(want===R.torchOn||!R.track)return;R.torchOn=want;setTorch(want,quiet);
+/* ---- torch: retro-reflective markers only shine back towards the light, so the light has to sit right beside the lens ---- */
+const TORCH={want:false,man:null,state:'off',gen:0,other:null,probed:false};      // state: off | wait (asked for, camera still settling) | on | none (this camera, or this browser, has no torch to switch)
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function torchCan(tr){let c={};try{c=tr&&tr.getCapabilities?tr.getCapabilities():{};}catch(e){}return c.torch===true||(Array.isArray(c.torch)&&c.torch.indexOf(true)>=0);}
+function camPush(one){      // everything the camera has been asked for goes out together: a later request must not switch the torch off again
+  const tr=R.track;if(!tr||!tr.applyConstraints)return Promise.resolve();const adv=[];
+  if(one)adv.push(one);else if(R.camAdv&&Object.keys(R.camAdv).length)adv.push(R.camAdv);
+  if(TORCH.want)adv.push({torch:true});
+  return adv.length?tr.applyConstraints({advanced:adv}):Promise.resolve();
 }
-async function setTorch(on,quiet){
-  const tr=R.track;if(!tr){if(on&&R.src&&!quiet)toast('The torch works with the live camera',true);return;}
-  const caps=tr.getCapabilities?tr.getCapabilities():{};
-  if(!caps.torch){if(on&&!quiet)toast('This browser cannot switch the torch. Light the markers with a lamp right next to the phone.',true);return;}
-  try{await tr.applyConstraints({advanced:[{torch:!!on}]});}catch(e){toast('Torch failed: '+(e.message||e),true);}
+function syncTorch(quiet){      // on while handheld scanning (on the calibration board it would only glare); the button on the picture overrides that until the tab or the mode changes
+  const live=R.src==='camera'&&!!R.track,w=live&&(TORCH.man!=null?TORCH.man:(UI.tab==='scan'&&ST.scan.mode==='freehand'&&!!ST.scan.torch)),prev=TORCH.want;
+  TORCH.want=w;if(!live){TORCH.gen++;TORCH.state='off';return torchUI();}
+  if(w===prev&&(w?TORCH.state!=='off':TORCH.state!=='on'&&TORCH.state!=='wait'))return torchUI();
+  torchRun(quiet);
 }
+async function torchRun(quiet){
+  const gen=++TORCH.gen,tr=R.track,want=TORCH.want;
+  if(!want){const was=TORCH.state==='on'||TORCH.state==='wait';TORCH.state='off';torchUI();if(was||torchCan(tr)){try{await tr.applyConstraints({advanced:[{torch:false}]});}catch(e){}}return;}
+  TORCH.state='wait';torchUI();let sent=false;
+  for(const d of[0,300,600,1000,1500]){      // a camera that has only just started may not have told the browser yet that it has a torch: ask again for a few seconds
+    if(d)await new Promise(r=>setTimeout(r,d));
+    if(gen!==TORCH.gen||tr!==R.track)return;
+    sent=false;try{await camPush();sent=true;}catch(e){try{await tr.applyConstraints({advanced:[{torch:true}]});sent=true;}catch(e2){}}
+    if(gen!==TORCH.gen||tr!==R.track)return;
+    let st={};try{st=tr.getSettings?tr.getSettings():{};}catch(e){}
+    if(sent&&(st.torch===true||(torchCan(tr)&&(IOS||st.torch===undefined)))){TORCH.state='on';return torchUI();}      // (an iPhone reports the setting late: there the camera saying it has a torch is enough)
+  }
+  TORCH.state=sent&&torchCan(tr)?'on':'none';torchUI();if(TORCH.state!=='none')return;
+  const mem=ST.det.tpr;      // what an earlier look for a torch found, for this camera
+  if(mem&&mem.cam===(tr.label||'')){TORCH.probed=true;TORCH.other=mem.other||null;torchUI();}
+  else if(!TORCH.probed&&!SCN.running){torchProbe(true);return;}      // look once, without being asked, for a camera of this phone that has a torch
+  if(!quiet)toast(TORCH.other?'The torch belongs to another camera of this phone':'This camera does not give the browser its torch',true);
+}
+function torchUI(){
+  const b=$('btnTorch'),live=R.src==='camera'&&!!R.track,st=live?TORCH.state:'off';
+  if(b){b.hidden=!live;b.dataset.state=st;b.setAttribute('aria-pressed',String(st==='on'));$('torchTx').textContent=st==='on'?'Torch on':st==='wait'?'Torch…':st==='none'?'No torch':'Torch off';}
+  const m=$('torchMsg');if(!m)return;if(!live||st!=='none'){m.hidden=true;m.dataset.k='';return;}
+  const k=TORCH.other?'o'+TORCH.other.id:TORCH.probed?'p':'n';if(m.dataset.k===k&&!m.hidden)return;m.dataset.k=k;m.hidden=false;
+  m.innerHTML=TORCH.other?'The torch of this phone belongs to another camera: <b>'+String(TORCH.other.label).replace(/[<>&]/g,'')+'</b>. After switching, calibrate once more with that camera.<br><button class="btn sm" style="margin-top:8px" type="button" id="btnTorchCam">Use that camera</button>'
+    :TORCH.probed?'The browser cannot switch the torch on this phone. Chrome on Android can, and so can an iPhone from iOS 17.5. Otherwise hold a small lamp right beside the camera lens: the markers only shine back towards the light.'
+    :'This camera does not give the browser its torch.<br><button class="btn sm" style="margin-top:8px" type="button" id="btnTorchFind">Look for a camera that has one</button>';
+  const f=$('btnTorchFind');if(f)f.onclick=torchProbe;const u=$('btnTorchCam');if(u)u.onclick=torchUseOther;
+}
+async function torchProbe(auto){      // which camera of this phone has the torch? (only one camera can be open at a time, so the picture stops for a moment)
+  if(SCN.running){if(auto!==true)toast('Stop the scan first');return;}
+  const tr0=R.track,cur=tr0&&tr0.getSettings?tr0.getSettings().deviceId:'',lab=tr0?tr0.label||'':'';let devs=[];
+  try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId&&d.deviceId!==cur&&!/front|user|selfie/i.test(d.label||''));}catch(e){}
+  TORCH.probed=true;TORCH.other=null;
+  if(!devs.length){ST.det.tpr={cam:lab,other:null};saveSettings();torchUI();if(auto!==true)toast('This phone shows the browser no other rear camera',true);return;}
+  toast('Looking for a camera with a torch…');stopSource();let found=null;
+  for(const d of devs){let ms=null;
+    try{ms=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId}}});const tr=ms.getVideoTracks()[0];let can=false;
+      for(let k=0;k<6&&!can;k++){await new Promise(r=>setTimeout(r,250));can=torchCan(tr);}
+      if(can)found={id:d.deviceId,label:d.label||'another rear camera'};}catch(e){}
+    if(ms)ms.getTracks().forEach(t=>t.stop());
+    if(found)break;}
+  ST.det.tpr={cam:lab,other:found};saveSettings();await new Promise(r=>setTimeout(r,250));      // (give the phone a moment to let go of the camera just tried)
+  if(found&&!CAL){ST.det.cam=found.id;saveSettings();await startCamera(found.id);toast('Using the camera that has the torch: '+found.label);return;}      // nothing calibrated yet: simply take the camera with the torch
+  await startCamera(cur||undefined);
+  toast(found?'The torch is on another camera: '+found.label:'No camera of this phone gives the browser its torch',!found);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&R.src==='camera'&&R.track&&TORCH.want)torchRun(true);});      // back from another app: the phone may have switched the torch off
+setInterval(()=>{if(IOS||R.src!=='camera'||!R.track||!TORCH.want||TORCH.state!=='on')return;let st={};try{st=R.track.getSettings();}catch(e){}if(st.torch===false)torchRun(true);},2500);
+async function torchUseOther(){const o=TORCH.other;if(!o)return;if(SCN.running)return toast('Stop the scan first');ST.det.cam=o.id;saveSettings();await startCamera(o.id);toast('Camera changed. Calibrate once more with this camera.',true);}
 
 /* ================= model ================= */
 function profileQ(p,meta,sp){if(meta.mode==='turntable')return meta.motion==='cont'?p.t*360/(+sp.trev||20):p.k*(+sp.degStep||1);return meta.motion==='cont'?p.t*(+sp.speed||1):p.k*(+sp.mmStep||1);}
@@ -3214,7 +3281,7 @@ function setTab(t){
   if(t==='model'){if(SCN.profiles.length&&!MODEL&&!SCN.running)MODEL=buildModel();setView('3d');}
   else if(UI.view==='3d')setView(t==='scan'&&ST.scan.mode==='profile'?'prof':'cam');
   if(t==='scan'){scanButtons();relabel();}
-  syncTorch(true);
+  TORCH.man=null;syncTorch(true);
   reprocess();drawOverlay();
 }
 function setView(v){
@@ -3249,7 +3316,7 @@ function onBind(p,v){
     if(k==='Zc'){const d=m.Zc-(+m.ez||0);if(d>0){m.theta=+(Math.atan(m.b/d)/DEG).toFixed(3);syncB('man.theta');}}
     if(k==='orient')relabel();manLock=false;}
   if(a==='scan'){if(k==='mode'){if(UI.tab==='scan')setView(v==='profile'?'prof':'cam');FH.pv.dets=null;FH.pv.sh=null;reprocess();drawOverlay();}
-    if(k==='torch'||k==='mode')syncTorch(k==='mode');
+    if(k==='torch'||k==='mode'){TORCH.man=null;syncTorch(k==='mode');}
     if(k==='motion'||k==='mode'){scanButtons();}
     if(['trev','degStep','speed','mmStep','rot','lin','axisZ','axisX','pitch'].includes(k)){if(k==='axisZ'||k==='axisX'||k==='pitch'){if(k==='pitch')ST.scan.axisDir=null;drawOverlay();}if(!SCN.running)scheduleModel();}}
   if(a==='model'){$('vPs').textContent=' '+ST.model.psize;if(k==='psize'||k==='view'||k==='colorH'){if(k==='psize')glDraw();else glUpload();}else scheduleModel();renderModelPane();}
@@ -3275,8 +3342,11 @@ function wire(){
   $('btnCollapse').addEventListener('click',()=>{$('app').classList.toggle('collapsed');setTimeout(()=>{drawOverlay();glDraw();drawProfile();},60);});
   qsa('#viewSeg button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
   $('calChip').addEventListener('click',()=>setTab('cal'));
+  $('coachF').addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act="torchcam"]');if(b)torchUseOther();});
+  $('btnTorch').addEventListener('click',()=>{if(TORCH.state==='none'){if(!TORCH.probed&&!TORCH.other)torchProbe();else{const m=$('torchMsg');if(UI.tab!=='scan')setTab('scan');if(m&&!m.hidden&&m.scrollIntoView)m.scrollIntoView({block:'center'});toast(TORCH.other?'The torch is on another camera: '+TORCH.other.label:'No camera of this phone gives the browser its torch',true);}return;}
+    const on=!(TORCH.state==='on'||TORCH.state==='wait');if(UI.tab==='scan'&&ST.scan.mode==='freehand'){TORCH.man=null;if(!!ST.scan.torch===on)syncTorch(false);else setB('scan.torch',on);}else{TORCH.man=on;syncTorch(false);}});
   $('btnCam').addEventListener('click',()=>startCamera());$('btnCam2').addEventListener('click',()=>startCamera($('camSel').value||undefined));
-  $('camSel').addEventListener('change',e=>startCamera(e.target.value||undefined));
+  $('camSel').addEventListener('change',e=>{ST.det.cam=e.target.value||'';saveSettings();startCamera(e.target.value||undefined);});
   [$('fileIn'),$('fileIn2')].forEach(el=>el.addEventListener('change',e=>{openFiles(e.target.files);e.target.value='';}));
   $('photosIn').addEventListener('change',e=>{photosAsSteps(e.target.files);e.target.value='';});
   $('btnSheet').addEventListener('click',()=>saveFile('scanforge_calibration_sheet_A4.pdf',sheetPDF()));
@@ -3352,7 +3422,7 @@ wire();initBindings();relabel();updateCalChip();renderCalTable();calStatus();ren
 setTab(CAL?'scan':'cal');setCalStep(CAL&&CAL.method==='guided'?4:1);setView('cam');
 if(CAL&&ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(CAL.Zc,1)+' mm)';
 if(inViewer())$('startMsg').textContent='Inside the Claude viewer the camera is blocked: open a recorded video or photos, or host this file on HTTPS for live scanning.';
-window.__SF={ST,R,CW,SCN,PROF,BW,CBW,MK,fhFloor,fhScale,fhLaserFit,fhAnchor,fhFixCam,fhBA,fhLevel,fhReacc,fhPnP,fhCovRebuild,fhLaserLive,fhReport,fhLoadReport,fhRebundle,fhRefine2:()=>fhRefine(),detectRings,solvePlanar,cbSolveUI,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
+window.__SF={ST,R,CW,SCN,PROF,BW,CBW,MK,TORCH,camPush,syncTorch,torchProbe,fhFloor,fhScale,fhLaserFit,fhAnchor,fhFixCam,fhBA,fhLevel,fhReacc,fhPnP,fhCovRebuild,fhLaserLive,fhReport,fhLoadReport,fhRebundle,fhRefine2:()=>fhRefine(),detectRings,solvePlanar,cbSolveUI,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
 }
 </script>
 </body>
