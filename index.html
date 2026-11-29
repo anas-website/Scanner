@@ -464,6 +464,7 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
       </div>
       <div class="row" id="photosRow" hidden><label class="btn">Process photos as steps<input type="file" id="photosIn" accept="image/*" multiple hidden></label></div>
       <p class="res" id="scanRes"></p>
+      <div class="row" id="diagRow" hidden><button class="btn sm" type="button" id="btnDiag">Save scan report</button><span class="hint" style="margin:0">For troubleshooting: the scan data and a few small camera pictures.</span></div>
     </div>
     <div data-show="scan.mode=freehand">
       <div class="pic" data-pic="free"></div>
@@ -473,12 +474,14 @@ table.kv td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-w
         <li>Aim at a <b>flat area with 8 or more markers</b>, with the red line on that surface, and tap <b>Start scan</b>.</li>
         <li>Slide the phone slowly sideways, about a hand&rsquo;s width, until it says <b>Tracking</b>.</li>
         <li>Sweep the red line over the object and walk around it. Keep 6 or more markers in view and move about 5&nbsp;cm a second. Green shows what is already scanned.</li>
+        <li>You can raise, lower or pull back the phone freely. Just keep <b>part of the red line on the flat surface with the markers</b>: that is what holds the scan on the object.</li>
       </ol>
       <p class="hint"><b>Markers first, like the Creality app:</b> tap <b>Scan markers only</b>, walk around until every marker has a green ring, tap <b>Done</b>, then tap <b>Scan surface</b>. The markers stay in memory, so tracking is steadier and you can scan the surface more than once.</p>
       <p class="hint">Markers with a black ring are recognised in normal light too; the torch only makes it easier.</p>
       <p class="hint">No flat area with markers? Lay the calibration board beside the object and start with the whole board in view.</p>
       <label class="check"><input type="checkbox" data-bind="scan.torch"> Torch on (makes the markers shine)</label>
       <div class="field"><label for="mkD">Marker size (mm)<small>Diameter of the shiny dot</small></label><input id="mkD" type="number" inputmode="decimal" step="0.5" min="2" max="20" data-bind="scan.mk"></div>
+      <p class="hint" id="verLine"></p>
     </div>
 
     <div data-show="scan.mode=profile">
@@ -1154,7 +1157,7 @@ function drawOverlay(){
     const run=SCN.running&&SCN.meta&&SCN.meta.mode==='freehand',ds=run?FH.dets:FH.pv.dets,mst=run?FH.mstat:null,corn=[[CB.x0,CB.y0],[CB.x1,CB.y0],[CB.x1,CB.y1],[CB.x0,CB.y1]];
     if(run)fhCovDraw(g,X,Y,m.sc);
     g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.3;
-    if(run&&FH.good&&FH.pose&&FH.anchor==='board'){const f=SCN.meta.cal.fRel*R.W,k=cbPitch(),qs=corn.map(c=>fhProj(FH.pose,[c[0]*k,c[1]*k,0],f,R.W/2,R.H/2));
+    if(run&&FH.good&&FH.pose&&FH.anchor==='board'){const f=FH.f||SCN.meta.cal.fRel*R.W,k=cbPitch(),qs=corn.map(c=>fhProj(FH.pose,[c[0]*k,c[1]*k,0],f,R.W/2,R.H/2));
       if(qs.every(q=>q[2]>20)){g.beginPath();qs.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.closePath();g.stroke();}}
     else if(!run&&FH.pv.sh){const Hm=FH.pv.sh.H;g.beginPath();corn.forEach((c,i)=>{const q=applyH(Hm,c[0],c[1]);if(i)g.lineTo(X(q[0]),Y(q[1]));else g.moveTo(X(q[0]),Y(q[1]));});g.closePath();g.stroke();}
     if(run&&FH.init){const I=FH.init;g.strokeStyle='#ffc23d';g.lineWidth=2;g.beginPath();for(let k=0;k<I.p.length;k++){if(I.miss[k]>3)continue;g.moveTo(X(I.p0[k][0]),Y(I.p0[k][1]));g.lineTo(X(I.p[k][0]),Y(I.p[k][1]));}g.stroke();}
@@ -1794,6 +1797,7 @@ function startScan(mkOnly){
 }
 function stopScan(why){
   if(!SCN.running)return;SCN.running=false;$('rec').hidden=true;
+  if(SCN.meta.mode==='freehand')fhSnap('end');
   if(R.src==='video')vid.pause();
   wake(false);
   const n=SCN.profiles.length,fh=SCN.meta.mode==='freehand',mk=fh&&SCN.meta.mkOnly;
@@ -1807,11 +1811,21 @@ function stopScan(why){
       setRes('scanRes',nm+' markers captured'+(FH.scaled?'.':'. Their true size is set as soon as the red line is on the flat surface.')+' Now switch the laser on and tap 2 · Scan surface.','ok');}
     else setRes('scanRes',FH.pose?'Too few markers were captured. Walk around more slowly and keep 6 or more in view.':'No markers were captured. Aim at a flat area with 8 or more markers and slide the phone sideways.','bad');
     scanButtons();uiFrame(true);};
-  const refine=()=>{let r=null;const t1=performance.now();try{r=fhRefine();}catch(e){console.error(e);}FH.ref=r?{rms:r.rms,kf:r.kf,its:r.ba.its,c0:r.ba.cStart,c1:r.ba.cEnd,drop:r.drop,floor:r.floor,scale:r.scale,scaleN:r.scaleN,ms:performance.now()-t1}:null;return r;};
+  const refine=()=>{let r=null;const t1=performance.now();try{r=fhRefine();}catch(e){console.error(e);}FH.ref=r?{rms:r.rms,kf:r.kf,its:r.ba.its,c0:r.ba.cStart,c1:r.ba.cEnd,drop:r.drop,floor:r.floor,scale:r.scale,scaleN:r.scaleN,f:r.f,df:r.df,fLo:r.fLo,fHi:r.fHi,fOwn:r.fOwn,fMod:r.fMod,lz:r.lz,an:r.an,ms:performance.now()-t1}:null;return r;};
   if(mk){SCN.busy=true;scanButtons();setRes('scanRes','Refining the marker map…','');setTimeout(()=>doneMk(refine()),30);}
   else if(fh&&n){SCN.busy=true;scanButtons();setRes('scanRes','Refining the marker map…','');
-    setTimeout(()=>{const r=refine();if(r&&FH.saved&&FH.map.length>=6)fhSaveMarkers();done(r?' '+FH.map.length+' markers, marker fit '+fx(r.rms,2)+' px.':'');},30);}
+    setTimeout(()=>{const r=refine();if(r&&FH.saved&&FH.map.length>=6)fhSaveMarkers();done(r?' '+FH.map.length+' markers, marker fit '+fx(r.rms,2)+' px.'+fhNote(r):'');},30);}
   else done('');
+}
+function fhNote(r){   // what the scan found out about the rig and put right, in one line
+  const lz=r.lz,an=r.an,df=100*(r.df||0),br=r.f>0?100*(r.fHi-r.fLo)/r.f:0,parts=[];
+  if(!lz||lz.cal)return' The laser could not be checked against the flat marker surface in this scan. Keep part of the red line on the flat surface with the markers while you scan.';
+  if(lz.ang>=0.15)parts.push('laser angle '+fx(lz.ang,1)+'°');
+  if(Math.abs(df)>=0.3)parts.push('lens value '+fx(Math.abs(df),1)+' %');
+  if(br>=0.5)parts.push('refocusing '+fx(br,1)+' %');
+  if(r.rs&&Math.hypot(r.rs[0],r.rs[1])>=0.004)parts.push('rolling shutter '+Math.round(1000*Math.hypot(r.rs[0],r.rs[1]))+' ms');
+  if(an&&an.sig>0.6)parts.push('picture shake ±'+fx(an.sig,1)+' mm'+(r.drop?' ('+r.drop+' profiles with no floor in view left out)':''));
+  return parts.length?' Put right by the scan itself: '+parts.join(', ')+'.':'';
 }
 function scanFrame(t){
   const m=SCN.meta;if(!R.hasCam||R.pos.length!==m.nS)return;
@@ -1855,6 +1869,7 @@ function scanButtons(){
   st.hidden=!step;qsa('#detBox input, #detBox button, #camBox select, #camBox button').forEach(el=>el.disabled=run);
   $('btnMk').hidden=run||SCN.busy;$('btnMk').textContent=MK.map?'Scan the markers again':'1 · Scan markers only (optional)';$('mkRow').hidden=!MK.map||run;if(MK.map)$('mkInfo').textContent=MK.map.length+' markers captured'+(MK.scaled?'':' (size not set yet)');
   $('rateF').hidden=R.src!=='video';updatePhotosRow();
+  $('diagRow').hidden=run||!!SCN.busy||!(SCN.meta&&SCN.meta.mode==='freehand'&&ST.scan.mode==='freehand'&&FH.frames.length>1);
 }
 function updatePhotosRow(){$('photosRow').hidden=!(ST.scan.motion==='step'&&ST.scan.mode!=='profile'&&ST.scan.mode!=='freehand');}
 let wl=null;async function wake(on){try{if(on&&'wakeLock'in navigator)wl=await navigator.wakeLock.request('screen');else if(!on&&wl){await wl.release();wl=null;}}catch(e){}}
@@ -1864,7 +1879,7 @@ let wl=null;async function wake(on){try{if(on&&'wakeLock'in navigator)wl=await n
 // Poses are camera-from-world {R,t}: Xc = R*Xw + t.
 const FH={map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,nextId:1,lastSt:null,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,anchor:null,init:null,boot:false,G:null,C0:null,cov:null,pv:{t:0,sT:0,dets:null,sh:null}};
 const FH_MIN=6;
-function fhReset(){Object.assign(FH,{map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,nextId:1,lastSt:null,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,anchor:null,init:null,boot:false,G:null,C0:null,ref:null,why:'',scaled:false,saved:false,keepFrame:false,
+function fhReset(){Object.assign(FH,{map:[],cands:[],frames:[],pose:null,prev:null,good:false,state:'seek',lost:0,nLost:0,fi:0,dets:[],mstat:null,sheetF:-99,nextId:1,lastSt:null,inl:0,nVis:0,rms:0,med:400,tPrev:null,dtPrev:0,ms:0,anchor:null,init:null,boot:false,G:null,C0:null,ref:null,why:'',scaled:false,saved:false,keepFrame:false,f:0,lz:null,lzN:0,rb:null,log:[],jobs:[],hold:false,snaps:[],pd:null,dts:null,rs:[0,0],rsA:[0,0],rsB:[0,0],rsLive:null,vfNow:null,lastFr:null,
   cov:{pts:new Float32Array(540000),n:0,cap:180000,set:new Set(),cv:null}});}
 const MKB={N:0,I:null,S:null,L:null};
 function detectMarkers(data,W,H,line){
@@ -1971,28 +1986,40 @@ const m3v=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[3]*v[0]+M[4]*v[1]+M[5]*v[2],M[
 function rotAng(A,B){let s=0;for(let i=0;i<9;i++)s+=A[i]*B[i];return Math.acos(clamp((s-1)/2,-1,1));}
 function solve3(A,b){const d=A[0]*(A[4]*A[8]-A[5]*A[7])-A[1]*(A[3]*A[8]-A[5]*A[6])+A[2]*(A[3]*A[7]-A[4]*A[6]);if(!(Math.abs(d)>1e-12))return null;return m3v(m3inv(A),b);}
 function rayAcc(A,b,Cc,d,w){for(let i=0;i<3;i++)for(let j=0;j<3;j++){const m=w*((i===j?1:0)-d[i]*d[j]);A[i*3+j]+=m;b[i]+=m*Cc[j];}}
-function fhPnP(P0,X,uv,f,cx,cy,iters,hub){
-  // Gauss-Newton / LM on the pose, Huber-weighted reprojection error, update T <- exp(xi)*T
-  let Rm=P0.R.slice(),t=P0.t.slice(),lam=1e-4;const n=X.length,res=new Float64Array(n);
-  const cost=(Rm,t,out)=>{let c=0;for(let k=0;k<n;k++){const p=X[k],x=Rm[0]*p[0]+Rm[1]*p[1]+Rm[2]*p[2]+t[0],y=Rm[3]*p[0]+Rm[4]*p[1]+Rm[5]*p[2]+t[1],z=Rm[6]*p[0]+Rm[7]*p[1]+Rm[8]*p[2]+t[2];
-    let e=1e4;if(z>1){const du=f*x/z+cx-uv[k][0],dv=f*y/z+cy-uv[k][1];e=Math.sqrt(du*du+dv*dv);}if(out)out[k]=e;c+=e<=hub?e*e:2*hub*e-hub*hub;}return c;};
-  let c0=cost(Rm,t,null);
+const PNW={A:new Float64Array(49),g:new Float64Array(7),L:new Float64Array(49),d:new Float64Array(7),R:new Float64Array(9),t:new Float64Array(3),Rn:new Float64Array(9),tn:new Float64Array(3),ju:new Float64Array(7),jv:new Float64Array(7)};
+function fhPnP(P0,X,uv,f,cx,cy,iters,hub,fpr){
+  // Gauss-Newton / LM on the pose, Huber-weighted reprojection error, update T <- exp(xi)*T. With fpr = {w, f0} the focal length is solved as well
+  // (kept near f0 by the weight w where the view cannot tell it). Works on fixed buffers: nothing is allocated per iteration.
+  const W=PNW,A=W.A,g=W.g,L=W.L,d=W.d,Rm=W.R,t=W.t,Rn=W.Rn,tn=W.tn,ju=W.ju,jv=W.jv,n=X.length,nu=fpr?7:6,res=new Float64Array(n);let lam=1e-4,fc=f;
+  for(let a=0;a<9;a++)Rm[a]=P0.R[a];for(let a=0;a<3;a++)t[a]=P0.t[a];
+  const cost=(Rm,t,fc,out)=>{let c=fpr?fpr.w*(fc-fpr.f0)*(fc-fpr.f0):0;for(let k=0;k<n;k++){const p=X[k],x=Rm[0]*p[0]+Rm[1]*p[1]+Rm[2]*p[2]+t[0],y=Rm[3]*p[0]+Rm[4]*p[1]+Rm[5]*p[2]+t[1],z=Rm[6]*p[0]+Rm[7]*p[1]+Rm[8]*p[2]+t[2];
+    let e=1e4;if(z>1){const du=fc*x/z+cx-uv[k][0],dv=fc*y/z+cy-uv[k][1];e=Math.sqrt(du*du+dv*dv);}if(out)out[k]=e;c+=e<=hub?e*e:2*hub*e-hub*hub;}return c;};
+  let c0=cost(Rm,t,fc,null);
   for(let it=0;it<iters;it++){
-    const A=new Float64Array(36),g=new Float64Array(6);
+    A.fill(0);g.fill(0);
     for(let k=0;k<n;k++){const p=X[k],x=Rm[0]*p[0]+Rm[1]*p[1]+Rm[2]*p[2]+t[0],y=Rm[3]*p[0]+Rm[4]*p[1]+Rm[5]*p[2]+t[1],z=Rm[6]*p[0]+Rm[7]*p[1]+Rm[8]*p[2]+t[2];if(!(z>1))continue;
-      const iz=1/z,xz=x*iz,yz=y*iz,du=f*xz+cx-uv[k][0],dv=f*yz+cy-uv[k][1],e=Math.sqrt(du*du+dv*dv),w=e<=hub?1:hub/e,fz=f*iz;
-      const ju=[-f*xz*yz,f*(1+xz*xz),-f*yz,fz,0,-fz*xz],jv=[-f*(1+yz*yz),f*xz*yz,f*xz,0,fz,-fz*yz];
-      for(let a=0;a<6;a++){g[a]+=w*(ju[a]*du+jv[a]*dv);for(let b=a;b<6;b++)A[a*6+b]+=w*(ju[a]*ju[b]+jv[a]*jv[b]);}}
-    for(let a=0;a<6;a++)for(let b=0;b<a;b++)A[a*6+b]=A[b*6+a];
+      const iz=1/z,xz=x*iz,yz=y*iz,du=fc*xz+cx-uv[k][0],dv=fc*yz+cy-uv[k][1],e=Math.sqrt(du*du+dv*dv),w=e<=hub?1:hub/e,fz=fc*iz;
+      ju[0]=-fc*xz*yz;ju[1]=fc*(1+xz*xz);ju[2]=-fc*yz;ju[3]=fz;ju[4]=0;ju[5]=-fz*xz;ju[6]=xz;jv[0]=-fc*(1+yz*yz);jv[1]=fc*xz*yz;jv[2]=fc*xz;jv[3]=0;jv[4]=fz;jv[5]=-fz*yz;jv[6]=yz;
+      for(let a=0;a<nu;a++){const wa=w*ju[a],wb=w*jv[a];g[a]+=wa*du+wb*dv;for(let b=a;b<nu;b++)A[a*7+b]+=wa*ju[b]+wb*jv[b];}}
+    if(fpr){A[48]+=fpr.w;g[6]+=fpr.w*(fc-fpr.f0);}
+    for(let a=0;a<nu;a++)for(let b=0;b<a;b++)A[a*7+b]=A[b*7+a];
     let ok=false,small=false;
-    for(let tr=0;tr<8;tr++){const B=Float64Array.from(A);for(let a=0;a<6;a++)B[a*6+a]+=lam*(A[a*6+a]+1e-9);
-      const dl=solveLin(B,Array.from(g,v=>-v),6);if(!dl){lam*=10;continue;}
-      const dR=rotV([dl[0],dl[1],dl[2]]),Rn=m3mul(dR,Rm),tn=V.add(m3v(dR,t),[dl[3],dl[4],dl[5]]),cn=cost(Rn,tn,null);
-      if(cn<=c0){small=Math.abs(dl[0])+Math.abs(dl[1])+Math.abs(dl[2])<1e-8&&Math.abs(dl[3])+Math.abs(dl[4])+Math.abs(dl[5])<1e-6;Rm=Rn;t=tn;c0=cn;lam=Math.max(1e-7,lam*0.2);ok=true;break;}
+    for(let tr=0;tr<8;tr++){
+      let pd=true;      // (A + lam*diag) d = -g by Cholesky
+      for(let j=0;j<nu&&pd;j++){let sm=A[j*7+j]+lam*(A[j*7+j]+1e-9);for(let m=0;m<j;m++)sm-=L[j*7+m]*L[j*7+m];if(!(sm>0)){pd=false;break;}const dg=Math.sqrt(sm);L[j*7+j]=dg;for(let i=j+1;i<nu;i++){let v=A[i*7+j];for(let m=0;m<j;m++)v-=L[i*7+m]*L[j*7+m];L[i*7+j]=v/dg;}}
+      if(!pd){lam*=10;continue;}
+      for(let i=0;i<nu;i++){let sm=-g[i];for(let m=0;m<i;m++)sm-=L[i*7+m]*d[m];d[i]=sm/L[i*7+i];}
+      for(let i=nu-1;i>=0;i--){let sm=d[i];for(let m=i+1;m<nu;m++)sm-=L[m*7+i]*d[m];d[i]=sm/L[i*7+i];}
+      const th=Math.sqrt(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);let r0=1,r1=0,r2=0,r3=0,r4=1,r5=0,r6=0,r7=0,r8=1;
+      if(th>=1e-12){const kx=d[0]/th,ky=d[1]/th,kz=d[2]/th,c=Math.cos(th),sn=Math.sin(th),u=1-c;r0=u*kx*kx+c;r1=u*kx*ky-sn*kz;r2=u*kx*kz+sn*ky;r3=u*kx*ky+sn*kz;r4=u*ky*ky+c;r5=u*ky*kz-sn*kx;r6=u*kx*kz-sn*ky;r7=u*ky*kz+sn*kx;r8=u*kz*kz+c;}
+      for(let b=0;b<3;b++){Rn[b]=r0*Rm[b]+r1*Rm[3+b]+r2*Rm[6+b];Rn[3+b]=r3*Rm[b]+r4*Rm[3+b]+r5*Rm[6+b];Rn[6+b]=r6*Rm[b]+r7*Rm[3+b]+r8*Rm[6+b];}
+      tn[0]=r0*t[0]+r1*t[1]+r2*t[2]+d[3];tn[1]=r3*t[0]+r4*t[1]+r5*t[2]+d[4];tn[2]=r6*t[0]+r7*t[1]+r8*t[2]+d[5];
+      const fN=fpr?fc+d[6]:fc,cn=fN>0?cost(Rn,tn,fN,null):Infinity;
+      if(cn<=c0){small=Math.abs(d[0])+Math.abs(d[1])+Math.abs(d[2])<1e-8&&Math.abs(d[3])+Math.abs(d[4])+Math.abs(d[5])<1e-6;Rm.set(Rn);t.set(tn);fc=fN;c0=cn;lam=Math.max(1e-7,lam*0.2);ok=true;break;}
       lam*=10;}
     if(!ok||small)break;}
-  cost(Rm,t,res);
-  return{R:Rm,t,res};
+  cost(Rm,t,fc,res);
+  return{R:[Rm[0],Rm[1],Rm[2],Rm[3],Rm[4],Rm[5],Rm[6],Rm[7],Rm[8]],t:[t[0],t[1],t[2]],res,f:fc};
 }
 function fhBoardPose(bd,f,cx,cy,line){
   // pose from the calibration board lying in the scene (world = board frame, mm); rings under the red line are skipped
@@ -2005,6 +2032,35 @@ function fhBoardPose(bd,f,cx,cy,line){
   r=fhPnP(r,X,uv,f,cx,cy,6,2);let e2=0;for(const e of r.res)e2+=e*e;r.rms=Math.sqrt(e2/r.res.length);r.X=X;r.uv=uv;
   const c0=fhProj(r,[2.5*p,3*p,0],f,cx,cy),c1=fhProj(r,[3.5*p,3*p,0],f,cx,cy),c2=fhProj(r,[2.5*p,4*p,0],f,cx,cy);
   r.px=Math.min(Math.hypot(c1[0]-c0[0],c1[1]-c0[1]),Math.hypot(c2[0]-c0[0],c2[1]-c0[1]));r.tilt=Math.acos(clamp(r.R[8],-1,1))/DEG;return r;
+}
+function fhFlow(dets,t,cx,cy,L){
+  // How the picture is moving right now (pixels a second, as a straight-line field over the picture), from the markers seen in this frame and in the one before.
+  // A phone reads its picture out row by row; with this field every marker can be put back to where it was at one and the same moment.
+  const P=FH.pd,n=dets.length;FH.pd={t,u:dets.map(d=>d.u),v:dets.map(d=>d.v)};
+  if(!P)return null;const dt0=t-P.t;if(!(dt0>0.004&&dt0<0.2))return null;
+  const ds=FH.dts||(FH.dts=[]);ds.push(dt0);if(ds.length>15)ds.shift();const per=median(ds),dt=dt0<1.7*per?per:Math.round(dt0/per)*per;      // frames come at a steady pace even where their time stamps jitter: count frames, not milliseconds
+  if(n<5||P.u.length<5)return null;
+  const lim2=(0.035*L)**2,m=P.u.length,nn=new Int32Array(n).fill(-1),back=new Int32Array(m).fill(-1),bd=new Float64Array(m).fill(1e18);
+  for(let k=0;k<n;k++){let b=-1,d1=lim2;for(let j=0;j<m;j++){const dx=dets[k].u-P.u[j],dy=dets[k].v-P.v[j],d2=dx*dx+dy*dy;if(d2<d1){d1=d2;b=j;}}nn[k]=b;if(b>=0&&d1<bd[b]){bd[b]=d1;back[b]=k;}}
+  const S=[];for(let k=0;k<n;k++){const j=nn[k];if(j>=0&&back[j]===k)S.push([dets[k].u-cx,dets[k].v-cy,(dets[k].u-P.u[j])/dt,(dets[k].v-P.v[j])/dt]);}
+  if(S.length<5)return null;let use=S,a=null;const rdg=(0.02*L)**2;
+  for(let it=0;it<3;it++){const A=new Float64Array(9),bu=[0,0,0],bv=[0,0,0];
+    for(const q of use){const r=[q[0],q[1],1];for(let i=0;i<3;i++){bu[i]+=r[i]*q[2];bv[i]+=r[i]*q[3];for(let j=0;j<3;j++)A[i*3+j]+=r[i]*r[j];}}
+    A[0]+=rdg*use.length;A[4]+=rdg*use.length;      // markers all in a row or a small bunch: lean towards one common speed
+    const su=solve3(A,bu),sv=solve3(A,bv);if(!su||!sv)return null;a=[su[0],su[1],su[2],sv[0],sv[1],sv[2]];
+    const e=S.map(q=>Math.hypot(q[2]-(a[0]*q[0]+a[1]*q[1]+a[2]),q[3]-(a[3]*q[0]+a[4]*q[1]+a[5]))),lim=Math.max(25,3*1.4826*median(e)),nx=S.filter((q,i)=>e[i]<=lim);
+    if(nx.length<5)return null;if(it&&nx.length===use.length)break;use=nx;}
+  if(!a.every(fin))return null;if(FH.lastFr&&FH.lastFr.tm===P.t&&FH.lastFr.vf&&!FH.lastFr.vn)FH.lastFr.vn=a.slice();return a;
+}
+function fhRsLearn(sol,pairs,dets,vf,f,cx,cy,W,H){
+  // How long does this camera take to read out one picture, and in which direction? Try a little more and a little less and see which fits the markers better.
+  // Every frame in which the picture moves adds to the answer (one direction per frame, in turn).
+  const ax=FH.fi&1,dT=0.004,X=pairs.map(p=>FH.map[p[0]].X);
+  const sse=d0=>{const T0=FH.rs[0]+(ax===0?d0:0),T1=FH.rs[1]+(ax===1?d0:0),uv=pairs.map(p=>{const d=dets[p[1]],x=d.ur-cx,y=d.vr-cy,tau=T0*(d.ur/W-0.5)+T1*(d.vr/H-0.5);return[d.ur-tau*(vf[0]*x+vf[1]*y+vf[2]),d.vr-tau*(vf[3]*x+vf[4]*y+vf[5])];});
+    const r=fhPnP(sol,X,uv,f,cx,cy,4,2);if(!r)return NaN;let e=0;for(let i=0;i<pairs.length;i++){const v=Math.min(r.res[i],4);e+=v*v;}return e;};
+  const s0=sse(0),sp=sse(dT),sm=sse(-dT),cur=(sp+sm-2*s0)/(dT*dT);if(!(cur>0)||!fin(cur))return;
+  const Tn=clamp(FH.rs[ax]-0.5*(sp-sm)/(dT*cur),-0.05,0.05),cap=4e7;FH.rsA[ax]+=cur;FH.rsB[ax]+=cur*Tn;if(FH.rsA[ax]>cap){FH.rsB[ax]*=cap/FH.rsA[ax];FH.rsA[ax]=cap;}
+  FH.rs[ax]=FH.rsB[ax]/(FH.rsA[ax]+3e4);
 }
 function fhPredict(t){
   // constant velocity, scaled to the time since the last good pose
@@ -2062,21 +2118,37 @@ function fhMaskCam(dets,m){
     for(let i=Math.max(0,Math.floor((s0-rr)/stp));i<=Math.min(m.nS-1,Math.ceil((s0+rr)/stp));i++){const a=R.pos[i];if(a===a&&Math.abs(a+0.5-p0)<rr)cam[i*3]=cam[i*3+1]=cam[i*3+2]=NaN;}}
   return cam;
 }
-function fhStore(t,P,obs,bobs,cam){
-  const Cc=fhC(P),fr={tm:t,R:P.R.slice(),t:P.t.slice(),obs,sheet:bobs,pi:-1};
-  if(cam){const Rw=m3T(P.R);fr.pi=SCN.profiles.length;SCN.profiles.push({t:t-SCN.t0,k:SCN.profiles.length,cam,pose:{R:Rw,C:Cc}});if(!SCN.meta.mkOnly)fhCovAdd(cam,SCN.meta.nS,Rw,Cc);}
-  FH.frames.push(fr);FH.lastSt={C:Cc,R:P.R};return fr;
+function fhStore(t,P,obs,bobs,cam,ol,f){
+  const Cc=fhC(P),fr={tm:t,R:P.R.slice(),t:P.t.slice(),obs,sheet:bobs,pi:-1,f:f||0};if(FH.vfNow){fr.vf=Array.from(FH.vfNow);fr.rs=(FH.rsNow||FH.rs).slice();}
+  if(cam){const Rw=m3T(P.R);fr.pi=SCN.profiles.length;if(ol&&ol.length)fr.ol=ol.map(q=>[q.u,q.v,q.r]);SCN.profiles.push({t:t-SCN.t0,k:SCN.profiles.length,cam,pose:{R:Rw,C:Cc}});if(!SCN.meta.mkOnly)fhCovAdd(cam,SCN.meta.nS,Rw,Cc);}
+  FH.frames.push(fr);FH.lastSt={C:Cc,R:P.R};FH.lastFr=fr;return fr;
 }
-function fhCovAdd(cam,nS,Rw,Cc){   // coarse cloud of what has been scanned, for the green live overlay
-  const c=FH.cov;if(!c)return;
+function fhFixCam(cam,nS,fx,out){
+  // laser points of one profile measured again with the plane the scan fitted: fx = {m: plane m.X = 1, w: this profile's small turn of it, k: lens value correction}
+  const k=fx.k||1,m=fx.m,w=fx.w,mx=m[0]+(w?w[1]*m[2]:0),my=m[1]-(w?w[0]*m[2]:0),mz=m[2]+(w?w[0]*m[1]-w[1]*m[0]:0);
+  for(let i=0;i<nS;i++){const j=i*3,z=cam[j+2];if(z!==z){out[j]=out[j+1]=out[j+2]=NaN;continue;}const rx=k*cam[j]/z,ry=k*cam[j+1]/z,l=1/(mx*rx+my*ry+mz);
+    if(!(l>20&&l<5000)){out[j]=out[j+1]=out[j+2]=NaN;continue;}out[j]=l*rx;out[j+1]=l*ry;out[j+2]=l;}
+  return out;
+}
+function fhCovAdd(cam,nS,Rw,Cc,fx,tgt){   // coarse cloud of what has been scanned, for the green live overlay
+  const c0=FH.cov;if(!c0)return;const c=tgt||c0;if(fx===undefined)fx=FH.lz;
+  if(fx){if(!c0.tmp||c0.tmp.length<nS*3)c0.tmp=new Float32Array(nS*3);cam=fhFixCam(cam,nS,fx,c0.tmp);}
   for(let i=0;i<nS;i+=2){const x=cam[i*3];if(x!==x)continue;const y=cam[i*3+1],z=cam[i*3+2],wx=Rw[0]*x+Rw[1]*y+Rw[2]*z+Cc[0],wy=Rw[3]*x+Rw[4]*y+Rw[5]*z+Cc[1],wz=Rw[6]*x+Rw[7]*y+Rw[8]*z+Cc[2];
     const key=((Math.floor(wx/2)+4096)*8192+Math.floor(wy/2)+4096)*8192+Math.floor(wz/2)+4096;if(c.set.has(key))continue;if(c.n>=c.cap)return;c.set.add(key);c.pts[c.n*3]=wx;c.pts[c.n*3+1]=wy;c.pts[c.n*3+2]=wz;c.n++;}
 }
-function fhCovRebuild(){const c=FH.cov;if(!c)return;c.n=0;c.set.clear();for(const p of SCN.profiles)if(p.pose)fhCovAdd(p.cam,SCN.meta.nS,p.pose.R,p.pose.C);}
+function fhCovRebuild(){
+  // the green preview again from all profiles. While scanning: a few hundred profiles per frame, into a second buffer that is swapped in when complete (no stall, no flicker)
+  const c=FH.cov;if(!c)return;const nS=SCN.meta.nS;
+  if(!SCN.running){c.n=0;c.set.clear();for(const p of SCN.profiles)if(p.pose)fhCovAdd(p.cam,nS,p.pose.R,p.pose.C,p.fix||FH.lz);return;}
+  const nb={pts:c.alt||new Float32Array(c.pts.length),n:0,cap:c.cap,set:new Set()};let i=0;c.job=(c.job||0)+1;const id=c.job;
+  const step=()=>{if(c.job!==id)return;const P=SCN.profiles,e=Math.min(P.length,i+200);for(;i<e;i++){const p=P[i];if(p.pose)fhCovAdd(p.cam,nS,p.pose.R,p.pose.C,p.fix||FH.lz,nb);}
+    if(i<P.length)FH.jobs.unshift(step);else{c.alt=c.pts;c.pts=nb.pts;c.n=nb.n;c.set=nb.set;}};
+  FH.jobs.push(step);
+}
 function fhCovDraw(g,X,Y,sc){
   const c=FH.cov;if(!c||!c.n||!FH.good||!FH.pose)return;const W=R.W,H=R.H,w=W>>2,h=H>>2;
   if(!c.cv||c.cv.width!==w||c.cv.height!==h){c.cv=document.createElement('canvas');c.cv.width=w;c.cv.height=h;c.ctx=c.cv.getContext('2d');c.img=c.ctx.createImageData(w,h);}
-  const d=c.img.data;d.fill(0);const Rm=FH.pose.R,t=FH.pose.t,f=SCN.meta.cal.fRel*W/4,cx=w/2,cy=h/2,p=c.pts;
+  const d=c.img.data;d.fill(0);const Rm=FH.pose.R,t=FH.pose.t,f=(FH.f||SCN.meta.cal.fRel*W)/4,cx=w/2,cy=h/2,p=c.pts;
   for(let i=0;i<c.n;i++){const k=i*3,x=p[k],y=p[k+1],z=p[k+2],zc=Rm[6]*x+Rm[7]*y+Rm[8]*z+t[2];if(zc<30)continue;
     const u=(f*(Rm[0]*x+Rm[1]*y+Rm[2]*z+t[0])/zc+cx)|0,v=(f*(Rm[3]*x+Rm[4]*y+Rm[5]*z+t[1])/zc+cy)|0;if(u<0||v<0||u>=w||v>=h)continue;
     const j=(v*w+u)*4;d[j]=40;d[j+1]=225;d[j+2]=150;d[j+3]=135;}
@@ -2150,7 +2222,7 @@ function fhInitSolve(I,tr,dets,t,f,cx,cy,cam){
   for(const i of idx){const k=tr[i][0],j=tr[i][1],lam=d/V.dot(N,x0[idx.indexOf(i)]),Xc=V.mul(x0[idx.indexOf(i)],lam),Xw=m3v(R0t,V.sub(Xc,t0)),A=new Float64Array(9),b=[0.5*Xw[0],0.5*Xw[1],0.5*Xw[2]];
     A[0]=A[4]=A[8]=0.5;rayAcc(A,b,C0,fhRay(P0,I.p0[k][0],I.p0[k][1],f,cx,cy),(400/V.len(V.sub(Xw,C0)))**2);rayAcc(A,b,C1,fhRay(P1,dets[j].u,dets[j].v,f,cx,cy),(400/V.len(V.sub(Xw,C1)))**2);
     const id=FH.nextId++;FH.map.push({id,X:Xw,A,b,n:2,lastC:C1,seen:2,exp:2,bad:0});obs0.push([id,I.p0[k][0],I.p0[k][1]]);obs1.push([id,dets[j].u,dets[j].v]);FH.mstat[j]=2;}
-  fhStore(I.t0,P0,obs0,null,I.cam);fhStore(t,P1,obs1,null,cam);
+  fhStore(I.t0,P0,obs0,null,I.cam,null,f);fhStore(t,P1,obs1,null,cam,null,f);
   FH.pose=P1;FH.prev=P0;FH.dtPrev=t-I.t0;FH.tPrev=t;FH.good=true;FH.lost=0;FH.state='track';FH.anchor='markers';FH.init=null;FH.med=d;FH.C0=C0;FH.cands=[];FH.inl=FH.map.length;FH.scaled=scaled;
   return true;
 }
@@ -2177,12 +2249,157 @@ function fhScale(fl,narrow){
   let k=0;for(const v of ss)if(Math.abs(v-c)<0.004)k++;
   return k>=200&&k>=0.08*ss.length?{s:c,n:k,all:ss.length}:null;
 }
+function fhNearMk(F,cam,flo,byId,geo,cb){
+  // laser points of one frame that lie right beside a marker of the flat marker surface (a marker seen in this very frame): those are on that surface for certain
+  const{fc,cx,cy,nS,stp,vert,mk,zCap}=geo,f=F.f||geo.f,Rm=F.R,t=F.t;if(FH.noMk)return;
+  const near=(um,vm,rp)=>{const Rt=2.6*rp,s0=vert?vm:um,i0=Math.max(0,Math.floor((s0-Rt)/stp)),i1=Math.min(nS-1,Math.ceil((s0+Rt)/stp));
+    for(let i=i0;i<=i1;i++){const z=cam[i*3+2];if(z!==z||z>zCap)continue;const x=cam[i*3]/z,y=cam[i*3+1]/z,du=cx+fc*x-um,dv=cy+fc*y-vm;if(du*du+dv*dv<=Rt*Rt)cb(i,x,y);}};
+  for(const o of F.obs){const p=byId.get(o[0]);if(!p)continue;const z=Rm[6]*p.X[0]+Rm[7]*p.X[1]+Rm[8]*p.X[2]+t[2];if(z>40)near(o[1],o[2],f*(mk*5/6)/z);}
+  if(F.ol&&F.ol.length){const pj=flo.map(p=>fhProj(F,p.X,f,cx,cy));
+    for(const q of F.ol){const lim=Math.max(5,0.6*q[2]);for(const j of pj)if(j[2]>40&&Math.abs(j[0]-q[0])<lim&&Math.abs(j[1]-q[1])<lim){near(q[0],q[1],Math.max(q[2],f*(mk*5/6)/j[2]));break;}}}
+}
+function fhGeo(){const m=SCN.meta,fc=m.cal.fRel*m.W;return{f:FH.f||fc,fc,cx:m.W/2,cy:m.H/2,nS:m.nS,stp:m.step,vert:m.orient==='v',mk:+ST.scan.mk||6,zCap:1.15*Math.max(450,1.6*(fin(m.cal.Zc)?m.cal.Zc:370))};}
+function fhLaserFit(fl,maxF,sel){
+  // The scan measures its own laser plane. Wherever the red line passes a marker on the flat marker surface, the laser point must lie in that surface.
+  // From all such points, at every distance and tilt of the phone, solve the plane m.X = 1 (camera frame, units of the marker map).
+  // That ties the laser to the marker map: the surface then stays put when the phone goes up, down or away, even when the calibration is a little off.
+  // The fit is on where the line should be seen in the picture (pixels across the line): that is where the noise is, so shake of the picture does not bias it.
+  const m=SCN.meta,cal=m.cal,geo=fhGeo(),nS=m.nS,P=SCN.profiles,ai=geo.vert?0:1,bi=1-ai;
+  const flo=FH.map.filter(p=>Math.abs(V.dot(fl.n,p.X)-fl.d)<0.8);if(flo.length<4)return null;
+  const byId=new Map(flo.map(p=>[p.id,p])),wp=FH.frames.filter(F=>F.pi>=0&&P[F.pi]);if(wp.length<8)return null;
+  const stF=Math.max(1,Math.ceil(wp.length/(maxF||400))),S=[],FN=[],cntF=[],seen=new Uint8Array(nS);
+  for(let a=0;a<wp.length;a+=stF){const F=wp[a],nc=m3v(F.R,fl.n),h=fl.d-V.dot(fl.n,fhC(F));if(!(h>30))continue;const q=cntF.length,fF=F.f||geo.f,k=geo.fc/fF;let got=0;seen.fill(0);
+    if(sel){const ix=sel.get(F),cam=P[F.pi].cam;if(ix){const st=Math.max(1,Math.ceil(ix.length/80));for(let u=0;u<ix.length;u+=st){const i=ix[u],z=cam[i*3+2],rx=k*cam[i*3]/z,ry=k*cam[i*3+1]/z;if(nc[0]*rx+nc[1]*ry+nc[2]>0.05){S.push(rx,ry,q);got++;}}}}
+    else fhNearMk(F,P[F.pi].cam,flo,byId,geo,(i,x,y)=>{if(seen[i])return;seen[i]=1;const rx=k*x,ry=k*y;if(nc[0]*rx+nc[1]*ry+nc[2]>0.05){S.push(rx,ry,q);got++;}});
+    if(got){cntF.push(got);FN.push(nc[0],nc[1],nc[2],h,fF);}}
+  const N=S.length/3,nF=cntF.length;if(N<60||nF<8)return null;
+  const mc=V.mul(cal.n,1/cal.c),mh=V.norm(mc),e=new Float64Array(N),q0=new Float64Array(N);
+  for(let j=0;j<N;j++){const i=j*3,o=S[i+2]*5,rx=S[i],ry=S[i+1];q0[j]=(FN[o]*rx+FN[o+1]*ry+FN[o+2])/FN[o+3]/(mc[0]*rx+mc[1]*ry+mc[2]);}
+  let mm=V.mul(mc,median(q0));           // start: the calibrated plane, resized to the marker map
+  const res=()=>{for(let j=0;j<N;j++){const i=j*3,o=S[i+2]*5,h=FN[o+3],A=FN[o+ai]-h*mm[ai],rp=-((FN[o+bi]-h*mm[bi])*S[i+bi]+FN[o+2]-h*mm[2])/A;e[j]=FN[o+4]*(S[i+ai]-rp);}};     // pixels between the line as seen and where this plane puts it on the floor
+  // The frames are the measurements, not the points: a shake of the picture against the laser (lens stabiliser) moves the whole line of a frame at once.
+  // So every frame may have its own offset, as large as the offsets are seen to be, and the plane is settled mostly by what is seen inside one frame:
+  // how the line runs over near and far floor in a tilted view. That does not feel the shake, and it is what fixes the size.
+  const f0=new Int32Array(nF+1);{let q=0;for(let j=0;j<N;j++)while(q<S[j*3+2]){q++;f0[q]=j;}while(q<nF){q++;f0[q]=N;}}
+  const cen=new Float64Array(nF),okS=new Uint8Array(N),okF=new Uint8Array(nF);let sE=0.3,sO=1,rho=0,kap=1,used=0;
+  const stats=all=>{      // offset of every frame; noise inside a frame (sE), spread of the offsets (sO) and how long an offset lasts (rho). all: no frame is left out yet (first rounds, while the plane may still be far off)
+    const r=[];for(let q=0;q<nF;q++){const a=f0[q],b=f0[q+1],v=[];for(let j=a;j<b;j++)v.push(e[j]);cen[q]=median(v);if(b-a>=5){const c=Math.sqrt((b-a)/(b-a-1));for(let j=a;j<b;j++)r.push(c*Math.abs(e[j]-cen[q]));}}
+    sE=Math.max(0.12,r.length>=20?1.4826*median(r):0.3);const limW=Math.max(0.5,2.5*sE),cm=median(Array.from(cen)),sr=1.4826*median(Array.from(cen,v=>Math.abs(v-cm))),limB=all?1e9:Math.max(1,3*sr),mu=[];used=0;
+    for(let q=0;q<nF;q++){okF[q]=Math.abs(cen[q]-cm)<=limB?1:0;let n=0,sm=0;for(let j=f0[q];j<f0[q+1];j++){okS[j]=okF[q]&&Math.abs(e[j]-cen[q])<=limW?1:0;if(okS[j]){n++;sm+=e[j];}}if(n>=3)mu.push(sm/n);used+=n;}
+    if(mu.length>=8){const a=mu.reduce((p,x)=>p+x,0)/mu.length;let s0=0,s1=0;for(let q=0;q<mu.length;q++){s0+=(mu[q]-a)**2;if(q)s1+=(mu[q]-a)*(mu[q-1]-a);}sO=Math.max(0.1,Math.sqrt(s0/mu.length));rho=clamp(s0>0?s1/s0:0,0,0.97);}
+    else{sO=Math.max(0.1,sr);rho=0;}
+    kap=(1-rho)/(1+rho);};
+  const normal=()=>{const An=new Float64Array(9),g=[0,0,0],J=[0,0,0],sJ=[0,0,0];
+    for(let q=0;q<nF;q++){if(!okF[q])continue;const a=f0[q],b=f0[q+1],o=q*5,h=FN[o+3];let n=0,se=0;for(let j=a;j<b;j++)n+=okS[j];if(!n)continue;
+      const s2=sE*sE*Math.max(1,n/24),w=1/s2;sJ[0]=sJ[1]=sJ[2]=0;
+      for(let j=a;j<b;j++){if(!okS[j])continue;const i=j*3,A=FN[o+ai]-h*mm[ai],rb=S[i+bi],rp=-((FN[o+bi]-h*mm[bi])*rb+FN[o+2]-h*mm[2])/A,c=-FN[o+4]*h/A;
+        J[ai]=c*rp;J[bi]=c*rb;J[2]=c;se+=e[j];for(let x=0;x<3;x++){sJ[x]+=J[x];g[x]+=w*J[x]*e[j];for(let y=0;y<3;y++)An[x*3+y]+=w*J[x]*J[y];}}
+      const wg=w/(n+s2*kap/(sO*sO));for(let x=0;x<3;x++){g[x]-=wg*sJ[x]*se;for(let y=0;y<3;y++)An[x*3+y]-=wg*sJ[x]*sJ[y];}}      // the frame's own offset taken out (fully when the offsets are large, hardly when there is no shake)
+    return{An,g};};
+  for(let it=0;it<16;it++){res();stats(it<5);const{An,g}=normal();
+    const lp=1/(0.03*V.len(mm))**2,pm=V.sub(mm,V.mul(mh,V.dot(mm,mh)));for(let a=0;a<3;a++){g[a]+=lp*pm[a];for(let b=0;b<3;b++)An[a*3+b]+=lp*((a===b?1:0)-mh[a]*mh[b]);}      // where the scan cannot tell (phone always at one distance and tilt) keep the calibrated direction
+    const d=used>=40?solve3(An,[-g[0],-g[1],-g[2]]):null;if(!d)return null;mm=V.add(mm,d);if(it>=5&&V.len(d)<1e-8*V.len(mm))break;}
+  // How far can this be trusted? Weigh the fit against the calibrated direction of the plane:
+  // a clean scan overrules the calibration completely, a shaky one only where it clearly disagrees with it.
+  res();stats();let conf=null;
+  {const Ad=normal().An,d=V.sub(mm,V.mul(mh,V.dot(mm,mh))),dl=V.len(d),ml=V.len(mm),wk=1/(0.2*ml)**2;Ad[0]+=wk;Ad[4]+=wk;Ad[8]+=wk;const Si=m3inv(Array.from(Ad));
+    if(Si&&Si.every(fin)&&dl>1e-12*ml){const dh=V.mul(d,1/dl),sys=(0.05*DEG*ml)**2,Sg=Si.map((v,q)=>v+sys*dh[(q/3)|0]*dh[q%3]),sd2=V.dot(dh,m3v(Sg,dh))/(ml*ml),dA=dl/ml,sp2=(0.06*DEG)**2+Math.max(0,dA*dA-9*sd2),lam=1/(sp2*ml*ml),B=m3inv(Sg);
+      if(B&&B.every(fin)){for(let a=0;a<3;a++)for(let b=0;b<3;b++)B[a*3+b]+=lam*((a===b?1:0)-mh[a]*mh[b]);
+        const dm=solve3(B,V.mul(d,lam));if(dm){mm=V.sub(mm,dm);res();stats();}
+        conf={sf:sO,se:sE,rho,sd:Math.sqrt(sd2)/DEG,raw:dA/DEG};}}}
+  let e2=0,h2=0,k2=0;for(let j=0;j<N;j++)if(okS[j]){const i=j*3,o=S[i+2]*5,rx=S[i],ry=S[i+1],hh=FN[o+3]*(1-(FN[o]*rx+FN[o+1]*ry+FN[o+2])/FN[o+3]/(mm[0]*rx+mm[1]*ry+mm[2]));e2+=e[j]*e[j];h2+=hh*hh;k2++;}
+  if(k2<40||!(V.dot(mm,mh)>0))return null;
+  return{m:mm,k:geo.fc/geo.f,n:k2,nF,all:N,rms:Math.sqrt(h2/k2),rpx:Math.sqrt(e2/k2),ang:Math.acos(clamp(V.dot(V.norm(mm),mh),-1,1))/DEG,conf};
+}
+function fhLaserLive(){   // while scanning: measure the laser plane again from what has been seen so far, so the green preview stays on the object
+  const fl=fhFloor(FH.map.map(p=>p.X),fhC(FH.frames[0]));if(!fl)return false;const lf=fhLaserFit(fl,160);if(!lf)return false;
+  const o=FH.lz;FH.lz={m:lf.m,k:lf.k,n:lf.n,nF:lf.nF,rms:lf.rms,ang:lf.ang};
+  return!o||o.k!==lf.k||V.len(V.sub(o.m,lf.m))>0.0015*V.len(lf.m);
+}
 function fhLevel(scale){
-  // put the floor at z = 0 (z into it), keep x; without the board also set the true size from the laser
+  // put the floor at z = 0 (z into it), keep x; then let the scan measure its own laser plane, which also gives the true size
   const Mp=FH.map,fr=FH.frames;if(!fr.length)return null;const fl=fhFloor(Mp.map(p=>p.X),fhC(fr[0]));if(!fl)return null;
-  let sc=1,sn=0;if(scale){const r=fhScale(fl,FH.scaled);if(r){sc=r.s;sn=r.n;}}
-  const n=fl.n,ex=V.norm(V.sub([1,0,0],V.mul(n,n[0]))),ey=V.cross(n,ex),Q=[ex[0],ex[1],ex[2],ey[0],ey[1],ey[2],n[0],n[1],n[2]],X0=V.mul(n,fl.d),Qt=m3T(Q);
-  fhSim(Q,X0,sc);if(sn>0)FH.scaled=true;return{s:sc,sn,inl:fl.c};
+  const n=fl.n,ex=V.norm(V.sub([1,0,0],V.mul(n,n[0]))),ey=V.cross(n,ex),Q=[ex[0],ex[1],ex[2],ey[0],ey[1],ey[2],n[0],n[1],n[2]],X0=V.mul(n,fl.d),Z0={n:[0,0,1],d:0};
+  fhSim(Q,X0,1);let sc=1,sn=0,lf=null;
+  if(scale){const cal=SCN.meta.cal,ai=cal.orient==='v'?0:1;lf=fhLaserFit(Z0);
+    if(lf){const s=lf.m[ai]*cal.c/cal.n[ai];        // the size: the laser sits a fixed distance beside the lens (if it gets nudged it turns about its own body), so that offset is kept
+      if(s>0.25&&s<4){sn=lf.n;if(FH.anchor!=='board')sc=s;}else lf=null;}      // (a calibration board in view gives the size itself, and more exactly)
+    if(!lf){const r=fhScale(Z0,FH.scaled);if(r){sc=r.s;sn=r.n;}}
+    if(sc!==1)fhSim([1,0,0,0,1,0,0,0,1],[0,0,0],sc);
+    if(lf)FH.lz={m:V.mul(lf.m,1/sc),k:lf.k,n:lf.n,nF:lf.nF,rms:lf.rms*sc,ang:lf.ang,conf:lf.conf};
+    else FH.lz={m:V.mul(cal.n,1/cal.c),k:cal.fRel*SCN.meta.W/(FH.f||cal.fRel*SCN.meta.W),n:0,nF:0,rms:0,ang:0,conf:null,cal:true};}      // no marker beside the line anywhere: the calibrated plane for now
+  FH.G={Q,X0,s:sc};if(sn>0)FH.scaled=true;return{s:sc,sn,inl:fl.c,lf:!!lf};
+}
+function fhAnchor(){
+  // Tie every profile to the marker surface seen in the same picture: a small turn of the laser plane (about the picture axes) that puts the profile's floor points on the floor.
+  // This takes out what changes from one picture to the next (lens stabiliser, refocusing, small pose errors), so the object keeps its place and its height.
+  // World here: floor at z = 0, z into it.
+  const m=SCN.meta,geo=fhGeo(),nS=m.nS,P=SCN.profiles,fr=FH.frames,lz=FH.lz,kOf=F=>geo.fc/(F.f||geo.f),m0=lz.m[0],m1=lz.m[1],m2=lz.m[2],vert=geo.vert;
+  const flo=FH.map.filter(p=>Math.abs(p.X[2])<0.8);if(flo.length<4)return null;const byId=new Map(flo.map(p=>[p.id,p]));
+  const out=new Array(fr.length).fill(null),seen=new Uint8Array(nS),dzA=[],sel=new Map();let prd=null;
+  const hgt=(rx,ry,q,h,w)=>h*(1-q/(m0*rx+m1*ry+m2+w[0]*(m1-m2*ry)+w[1]*(m2*rx-m0)));      // height of a laser point above the floor, for the turn w
+  const solve=(L,h,w0,band,minN)=>{      // L = [rx,ry,q,...]; returns the turn that puts these points on the floor (robust), or null. With too little floor along the line for both angles, the tilt along the line stays as given in w0.
+    const n=L.length/3,pi=vert?1:0;let w=w0.slice(),idx=[];for(let j=0;j<n;j++)if(Math.abs(hgt(L[j*3],L[j*3+1],L[j*3+2],h,w))<band)idx.push(j);if(idx.length<minN)return null;
+    const cf=j=>[m1-m2*L[j*3+1],m2*L[j*3]-m0],dd=j=>L[j*3+2]-(m0*L[j*3]+m1*L[j*3+1]+m2);
+    const wide=ix=>{if(ix.length<40)return false;let sy=0,syy=0;for(const j of ix){const v=L[j*3+pi];sy+=v;syy+=v*v;}return Math.sqrt(Math.max(0,syy/ix.length-(sy/ix.length)**2))>0.2;};
+    const fit=(ix,wt,two)=>{let a00=0,a01=0,a11=0,b0=0,b1=0;for(let q=0;q<ix.length;q++){const j=ix[q],c=cf(j),g=h/L[j*3+2],g2=g*g*(wt?wt[q]:1),d=dd(j);a00+=g2*c[0]*c[0];a01+=g2*c[0]*c[1];a11+=g2*c[1]*c[1];b0+=g2*c[0]*d;b1+=g2*c[1]*d;}
+      if(two){const det=a00*a11-a01*a01;if(Math.abs(det)>1e-9*a00*a11)return[(b0*a11-b1*a01)/det,(a00*b1-a01*b0)/det];}
+      return pi===1?[w[0],(b1-a01*w[0])/a11]:[(b0-a01*w[1])/a00,w[1]];};
+    w[pi]=median(idx.map(j=>{const c=cf(j);return(dd(j)-w[1-pi]*c[1-pi])/c[pi];}));
+    if(wide(idx))for(let it=0;it<5;it++){const e=idx.map(j=>hgt(L[j*3],L[j*3+1],L[j*3+2],h,w)),sc=2*Math.max(0.25,1.4826*median(e.map(Math.abs)));w=fit(idx,e.map(v=>1/(1+(v/sc)**2)),true);}      // both angles first, with soft weights and nothing cut yet: a profile that needs a tilt along the line must keep its two ends
+    for(let it=0;it<3;it++){const e=idx.map(j=>hgt(L[j*3],L[j*3+1],L[j*3+2],h,w)),lim=Math.max(0.6,2.5*Math.max(0.2,1.4826*median(e.map(Math.abs)))),id2=idx.filter((j,q)=>Math.abs(e[q])<lim);if(id2.length<minN)return null;
+      w=fit(id2,null,wide(id2));idx=id2;}
+    if(!(Math.abs(w[0])<0.035&&Math.abs(w[1])<0.035))return null;
+    let e2=0;for(const j of idx)e2+=hgt(L[j*3],L[j*3+1],L[j*3+2],h,w)**2;return{w,n:idx.length,rms:Math.sqrt(e2/idx.length),two:wide(idx)};};
+  // pass A: profiles whose red line passes right beside a floor marker
+  for(let i=0;i<fr.length;i++){const F=fr[i];if(F.pi<0||!P[F.pi])continue;const h=-fhC(F)[2];if(!(h>30))continue;const Rm=F.R,L=[],k=kOf(F);seen.fill(0);
+    fhNearMk(F,P[F.pi].cam,flo,byId,geo,(q,x,y)=>{if(seen[q])return;seen[q]=1;const rx=k*x,ry=k*y,nr=Rm[2]*rx+Rm[5]*ry+Rm[8];if(nr>0.05)L.push(rx,ry,nr/h);});
+    if(L.length<24)continue;const e0=[];for(let j=0;j<L.length;j+=3)e0.push(hgt(L[j],L[j+1],L[j+2],h,[0,0]));
+    const r=solve(L,h,[0,0],12,8);if(r){out[i]={w:r.w,n:r.n,src:1,two:r.two};dzA.push(median(e0));}}
+  // pass A0, when hardly any profile has a marker beside its line: the floor of a profile is the lowest level that a good part of its points agree on
+  let nA0=0;{let cand=0;for(const F of fr)if(F.pi>=0&&P[F.pi])cand++;
+    if(dzA.length<0.3*cand){const got=[],pi=vert?1:0;
+      for(let i=0;i<fr.length;i++){if(out[i])continue;const F=fr[i];if(F.pi<0||!P[F.pi])continue;const h=-fhC(F)[2];if(!(h>30))continue;const Rm=F.R,cam=P[F.pi].cam,k=kOf(F),L=[],e0=[];
+        for(let q=0;q<nS;q++){const z=cam[q*3+2];if(z!==z||z>geo.zCap)continue;const rx=k*cam[q*3]/z,ry=k*cam[q*3+1]/z,nr=Rm[2]*rx+Rm[5]*ry+Rm[8];if(!(nr>0.05))continue;const e=hgt(rx,ry,nr/h,h,[0,0]);if(Math.abs(e)<20){L.push(rx,ry,nr/h);e0.push(e);}}
+        const n=e0.length;if(n<60)continue;const ord=e0.map((v,j)=>j).sort((a,b)=>e0[a]-e0[b]),need=Math.max(40,0.2*n);      // lowest first: whatever stands on the floor is higher
+        let hi=0,lo=0,best=-1;for(lo=0;lo<n;lo++){if(hi<lo)hi=lo;while(hi<n&&e0[ord[hi]]-e0[ord[lo]]<=3)hi++;if(hi-lo>=need){best=lo;break;}}
+        if(best<0)continue;const win=ord.slice(best,hi),vs=win.map(j=>{const rx=L[j*3],ry=L[j*3+1];return(L[j*3+2]-(m0*rx+m1*ry+m2))/(pi===1?m2*rx-m0:m1-m2*ry);}),v0=median(vs);
+        const r=solve(L,h,pi===1?[0,v0]:[v0,0],3,24);if(r)got.push([i,median(win.map(j=>e0[j])),r]);}
+      if(got.length+dzA.length>=5){const all=dzA.concat(got.map(g=>g[1])),md=median(all),sg=1.4826*median(all.map(v=>Math.abs(v-md)));      // a flat top that fills the whole line is not the floor: keep what agrees with the rest
+        for(const g of got)if(Math.abs(g[1]-md)<=3+3*sg){out[g[0]]={w:g[2].w,n:g[2].n,src:1,two:g[2].two};dzA.push(g[1]);nA0++;}}}}
+  const nA=dzA.length,mdz=nA?median(dzA):0,sig=nA>=5?1.4826*median(dzA.map(v=>Math.abs(v-mdz))):0,bandW=clamp(1.5+3*sig,2,9);
+  // floor cells: where the anchored profiles saw the bare floor (and not the object)
+  let bx0=1e9,bx1=-1e9,by0=1e9,by1=-1e9;for(const p of flo){bx0=Math.min(bx0,p.X[0]);bx1=Math.max(bx1,p.X[0]);by0=Math.min(by0,p.X[1]);by1=Math.max(by1,p.X[1]);}
+  bx0-=60;by0-=60;bx1+=60;by1+=60;const cs=4,gw=Math.ceil((bx1-bx0)/cs)+1,gh=Math.ceil((by1-by0)/cs)+1;
+  if(gw*gh<4e6){const fv=new Uint16Array(gw*gh),ov=new Uint16Array(gw*gh);
+    const world=(F,Cc,rx,ry,w)=>{const l=1/(m0*rx+m1*ry+m2+w[0]*(m1-m2*ry)+w[1]*(m2*rx-m0)),x=l*rx,y=l*ry,Rm=F.R;return[Rm[0]*x+Rm[3]*y+Rm[6]*l+Cc[0],Rm[1]*x+Rm[4]*y+Rm[7]*l+Cc[1],Rm[2]*x+Rm[5]*y+Rm[8]*l+Cc[2]];};
+    const cell=X=>{const ix=Math.floor((X[0]-bx0)/cs),iy=Math.floor((X[1]-by0)/cs);return ix<0||iy<0||ix>=gw||iy>=gh?-1:iy*gw+ix;};
+    const oi=vert?0:1,slope=F=>{const R=F.R,h=-fhC(F)[2],A=R[2+3*oi]-h*lz.m[oi];return Math.abs(A)>1e-9?-(R[2+3*(1-oi)]-h*lz.m[1-oi])/A:0;};      // how much the red line on the floor leans in this picture (0 seen square-on)
+    const predict=()=>{      // the tilt along the line for profiles that see too little floor to measure it: what the profiles that can measure it say (a line against the lean of the view, plus what is left over nearby in time)
+      const T=[];for(let i=0;i<fr.length;i++){const a=out[i];if(a&&a.two&&a.src===2)T.push([i,slope(fr[i]),a.w[oi]]);}
+      let c0=0,c1=0;if(T.length>=4){c0=median(T.map(q=>q[2]));
+        if(T.length>=24){const xs=T.map(q=>q[1]),xm=median(xs),sx=1.4826*median(xs.map(v=>Math.abs(v-xm)));if(sx>0.03){for(let it=0;it<3;it++){let sw=0,sxx=0,sxy=0,sxm=0,sym=0;const e=T.map(q=>q[2]-c0-c1*q[1]),sc=2*Math.max(1e-5,1.4826*median(e.map(Math.abs)));
+              T.forEach((q,k)=>{const w=1/(1+(e[k]/sc)**2);sw+=w;sxm+=w*q[1];sym+=w*q[2];});sxm/=sw;sym/=sw;T.forEach((q,k)=>{const w=1/(1+(e[k]/sc)**2);sxx+=w*(q[1]-sxm)**2;sxy+=w*(q[1]-sxm)*(q[2]-sym);});if(sxx>0){c1=sxy/sxx;c0=sym-c1*sxm;}}}}}
+      let lo=0;for(let i=0;i<fr.length;i++){const a=out[i];if(!a||a.two)continue;while(lo<T.length&&T[lo][0]<i-15)lo++;const v=[];for(let k=lo;k<T.length&&T[k][0]<=i+15;k++)if(!!fr[T[k][0]].saved===!!fr[i].saved)v.push(T[k][2]-c0-c1*T[k][1]);
+        a.wp=T.length>=4?c0+c1*slope(fr[i])+(v.length>=4?median(v):0):null;}
+      return{c0,c1,n:T.length};};
+    const passB=i=>{const F=fr[i];if(F.pi<0||!P[F.pi])return;const Cc=fhC(F),h=-Cc[2];if(!(h>30))return;const cam=P[F.pi].cam,Rm=F.R,k=kOf(F);let a=out[i];
+      for(let rnd=0;rnd<2;rnd++){const w0=a?(a.wp!=null&&!a.two?(oi===0?[a.wp,a.w[1]]:[a.w[0],a.wp]):a.w):[0,0],band=a&&a.src===2?Math.max(1.2,0.5*bandW):bandW,L=[];
+        for(let q=0;q<nS;q++){const z=cam[q*3+2];if(z!==z)continue;const rx=k*cam[q*3]/z,ry=k*cam[q*3+1]/z,X=world(F,Cc,rx,ry,w0),c=cell(X);if(c<0||fv[c]<2||fv[c]<3*ov[c]||Math.abs(X[2])>band)continue;
+          const nr=Rm[2]*rx+Rm[5]*ry+Rm[8];if(nr>0.05)L.push(rx,ry,nr/h);}
+        if(L.length<48)break;const r=solve(L,h,w0,band,16);if(!r)break;a={w:r.w,n:r.n,src:2,rms:r.rms,two:r.two,wp:a?a.wp:null};}
+      out[i]=a;};
+    for(let round=0;round<2;round++){fv.fill(0);ov.fill(0);      // second round: the floor cells again from all profiles anchored so far (their tilt along the line is known now), then every profile once more
+    for(let i=0;i<fr.length;i++){const a=out[i];if(!a)continue;const F=fr[i],cam=P[F.pi].cam,Cc=fhC(F),k=kOf(F);
+      for(let q=0;q<nS;q+=2){const z=cam[q*3+2];if(z!==z)continue;const X=world(F,Cc,k*cam[q*3]/z,k*cam[q*3+1]/z,a.w),c=cell(X);if(c<0)continue;const e=-X[2];if(Math.abs(e)<0.7){if(fv[c]<65535)fv[c]++;}else if(e>0.7&&e<500&&ov[c]<65535)ov[c]++;}}
+    // pass B: every profile again, now with all its points on confirmed floor cells (more points, and profiles with no marker beside the line)
+    for(let i=0;i<fr.length;i++)passB(i);
+    prd=predict();for(let i=0;i<fr.length;i++)if(out[i]&&!out[i].two&&out[i].wp!=null)passB(i);}
+    for(let i=0;i<fr.length;i++){const a=out[i];if(!a||a.src!==2)continue;const F=fr[i],cam=P[F.pi].cam,Cc=fhC(F),k=kOf(F),ix=[],lim=Math.max(0.8,2.5*(a.rms||0.3));      // the floor points of every anchored profile, for a second, fuller fit of the laser plane
+      for(let q=0;q<nS;q++){const z=cam[q*3+2];if(z!==z||z>geo.zCap)continue;const X=world(F,Cc,k*cam[q*3]/z,k*cam[q*3+1]/z,a.w),c=cell(X);if(c<0||fv[c]<2||fv[c]<3*ov[c]||Math.abs(X[2])>lim)continue;ix.push(q);}
+      if(ix.length>=16)sel.set(F,ix);}}
+  let nB=0,none=0;for(let i=0;i<fr.length;i++){const F=fr[i];if(F.pi<0||!P[F.pi])continue;if(!out[i])none++;else if(out[i].src===2)nB++;}
+  return{w:out,sig,nA,nA0,nB,none,band:bandW,sel,pred:prd};
 }
 function fhSim(Q,X0,sc){   // move the whole scan to a new frame: X' = sc * Q * (X - X0)
   const Qt=m3T(Q),tP=P=>{const t2=V.mul(V.add(m3v(P.R,X0),P.t),sc);P.R=m3mul(P.R,Qt);P.t=t2;};
@@ -2198,16 +2415,17 @@ function fhRescale(f,cx,cy){   // the size was only a guess so far (markers capt
 }
 const MK={map:null,frames:null,scaled:false,board:null,W:0,H:0};      // markers captured by "Scan markers only", kept for the surface scans that follow
 function fhSaveMarkers(){
-  const m=SCN.meta,f=m.cal.fRel*m.W;fhReacc(f,m.W/2,m.H/2);const kf=[];let lc=null,lr=null;
+  const m=SCN.meta,f=FH.f||m.cal.fRel*m.W;fhReacc(f,m.W/2,m.H/2);const kf=[];let lc=null,lr=null;
   for(const F of FH.frames){const Cc=fhC(F);if(!lc||V.len(V.sub(Cc,lc))>8||rotAng(F.R,lr)>3*DEG){kf.push(F);lc=Cc;lr=F.R;}}
   MK.map=FH.map.map(p=>({id:p.id,X:p.X.slice(),A:Float64Array.from(p.A),b:p.b.slice(),n:p.n,lastC:(p.lastC||[1e9,0,0]).slice(),seen:p.seen,exp:p.exp}));
-  MK.frames=kf.map(F=>({tm:F.tm,R:F.R.slice(),t:F.t.slice(),obs:F.obs}));MK.scaled=!!FH.scaled;MK.board=m.fhBoard||null;MK.W=m.W;MK.H=m.H;
+  MK.frames=kf.map(F=>({tm:F.tm,R:F.R.slice(),t:F.t.slice(),obs:F.obs,f:F.f||0}));MK.scaled=!!FH.scaled;MK.board=m.fhBoard||null;MK.W=m.W;MK.H=m.H;MK.f=f;MK.rs=(FH.rs||[0,0]).slice();MK.rsA=(FH.rsA||[0,0]).slice();
 }
 function fhLoadSaved(){
   FH.map=MK.map.map(p=>({id:p.id,X:p.X.slice(),A:Float64Array.from(p.A),b:p.b.slice(),n:p.n,lastC:p.lastC.slice(),seen:p.seen,exp:p.exp,bad:0,sv:p.X.slice()}));
-  FH.frames=MK.frames.map(F=>({tm:F.tm,R:F.R.slice(),t:F.t.slice(),obs:F.obs,sheet:null,pi:-1,saved:true}));
+  FH.frames=MK.frames.map(F=>({tm:F.tm,R:F.R.slice(),t:F.t.slice(),obs:F.obs,sheet:null,pi:-1,saved:true,f:F.f||0}));
   let mx=0;for(const p of FH.map)if(p.id>mx)mx=p.id;FH.nextId=mx+1;const Lf=FH.frames[FH.frames.length-1],Cl=fhC(Lf);
-  FH.pose={R:Lf.R.slice(),t:Lf.t.slice()};FH.good=false;FH.state='lost';FH.anchor='markers';FH.boot=true;FH.scaled=MK.scaled;FH.saved=true;FH.keepFrame=MK.scaled;FH.C0=fhC(FH.frames[0]);
+  FH.pose={R:Lf.R.slice(),t:Lf.t.slice()};FH.good=false;FH.state='lost';FH.anchor='markers';FH.boot=true;FH.scaled=MK.scaled;FH.saved=true;FH.keepFrame=MK.scaled;FH.C0=fhC(FH.frames[0]);FH.f=MK.f||0;FH.rs=(MK.rs||[0,0]).slice();FH.rsA=(MK.rsA||[0,0]).map(v=>Math.min(v,2e6));FH.rsB=FH.rs.map((v,i)=>v*(FH.rsA[i]+3e4));      // the camera's read-out time is known from the marker scan
+  {let tm=0;for(const F of FH.frames){const a=fhTilt(F);if(a>tm)tm=a;}FH.rb={n:FH.frames.length,tilt:tm,f:FH.f||SCN.meta.cal.fRel*SCN.meta.W,ok:tm>25*DEG,cnt:0,ms:0};}
   FH.med=median(FH.map.map(p=>V.len(V.sub(p.X,Cl))))||400;SCN.meta.fhBoard=MK.board;
 }
 function fhAlignSaved(){   // put the refined map back onto the captured marker positions: same floor, origin and size as before
@@ -2223,61 +2441,105 @@ function markerModel(){   // the captured markers as a small point cloud for the
 }
 function fhReacc(f,cx,cy){   // rebuild each marker's ray sums from the stored frames (after poses or the frame of reference changed)
   const by=new Map();for(const p of FH.map){p.A=new Float64Array(9);p.b=[0,0,0];p.n=0;by.set(p.id,p);}
-  for(const F of FH.frames){const Cc=fhC(F);for(const o of F.obs){const p=by.get(o[0]);if(!p)continue;rayAcc(p.A,p.b,Cc,fhRay(F,o[1],o[2],f,cx,cy),(400/Math.max(50,V.len(V.sub(p.X,Cc))))**2);p.n++;p.lastC=Cc;}}
+  for(const F of FH.frames){const Cc=fhC(F);for(const o of F.obs){const p=by.get(o[0]);if(!p)continue;rayAcc(p.A,p.b,Cc,fhRay(F,o[1],o[2],F.f||f,cx,cy),(400/Math.max(50,V.len(V.sub(p.X,Cc))))**2);p.n++;p.lastC=Cc;}}
   for(const p of FH.map){p.A[0]+=0.05;p.A[4]+=0.05;p.A[8]+=0.05;for(let i=0;i<3;i++)p.b[i]+=0.05*p.X[i];if(!p.lastC)p.lastC=[1e9,0,0];}
 }
-function fhBootstrap(f,cx,cy){
-  // once the phone has moved well away from the start: bundle-adjust what there is, then fix the size and the floor
-  FH.boot=true;const fr=FH.frames,Mp=FH.map,tb=performance.now();if(fr.length<6||Mp.length<6)return;
-  const nOb=new Map();for(const F of fr)for(const o of F.obs)nOb.set(o[0],(nOb.get(o[0])||0)+1);
-  const use=Mp.filter(p=>(nOb.get(p.id)||0)>=3),idx=new Map(use.map((p,i)=>[p.id,i]));if(use.length<6)return;
-  const stp=Math.max(1,Math.ceil(fr.length/10)),kf=fr.filter((F,i)=>i%stp===0||i===fr.length-1),isK=new Set(kf);     // a small problem: this runs while scanning and must not stall the tracking
-  const KF=kf.map(F=>({R:F.R,t:F.t,o:F.obs.filter(q=>idx.has(q[0])).map(q=>[idx.get(q[0]),q[1],q[2]]),s:null}));
-  const ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,5,true);
-  use.forEach((p,j)=>{p.X=ba.Xs[j];});kf.forEach((F,k)=>{F.R=ba.Rs[k];F.t=ba.ts[k];});
-  const by=new Map(Mp.map(p=>[p.id,p]));
-  for(const F of fr){if(isK.has(F))continue;const X=[],uv=[];for(const o of F.obs)if(idx.has(o[0])){X.push(by.get(o[0]).X);uv.push([o[1],o[2]]);}if(X.length>=5){const r=fhPnP(F,X,uv,f,cx,cy,6,1.5);F.R=r.R;F.t=r.t;}}
-  const Lf=fr[fr.length-1],Lp=fr[fr.length-2];FH.pose={R:Lf.R.slice(),t:Lf.t.slice()};      // keep the motion estimate across the change of frame
-  if(FH.prev&&Lp&&Lf.tm-Lp.tm<1){FH.prev={R:Lp.R.slice(),t:Lp.t.slice()};FH.dtPrev=Lf.tm-Lp.tm;FH.tPrev=Lf.tm;}else FH.prev=null;
-  const lv=fhLevel(true);FH.boot=lv||true;
-  fhReacc(f,cx,cy);FH.cands=[];FH.lastSt={C:fhC(FH.pose),R:FH.pose.R};
-  for(const F of fr)if(F.pi>=0){const pr=SCN.profiles[F.pi];if(pr)pr.pose={R:m3T(F.R),C:fhC(F)};}
-  fhCovRebuild();FH.bootMs=performance.now()-tb;
+function fhTilt(P){return Math.acos(clamp(P.R[8],-1,1));}   // angle between the lens axis and the floor normal (world z)
+function fhWide(q,W,H){let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const d of q){const u=d.u!==undefined?d.u:d[0],v=d.v!==undefined?d.v:d[1];if(u<a0)a0=u;if(u>a1)a1=u;if(v<b0)b0=v;if(v>b1)b1=v;}return a1-a0>0.25*W&&b1-b0>0.2*H;}   // markers spread over enough of the picture to show the lens value
+function fhOrbit(P,el,sc,az){   // the same view from higher or lower (el), from nearer or further (sc) and from further round (az), still aimed at the same spot on the floor
+  const Rm=P.R,Cc=fhC(P),ax=[Rm[6],Rm[7],Rm[8]];let d=ax[2]>0.05?-Cc[2]/ax[2]:FH.med;if(!(d>0.2*FH.med&&d<5*FH.med))d=FH.med;
+  const Xt=V.add(Cc,V.mul(ax,d));let v=V.sub(Cc,Xt),Rn=Rm;
+  if(el){const a0=V.cross([0,0,1],v),l=V.len(a0);if(l>1e-6){const Q=rotMat(V.mul(a0,1/l),el);v=m3v(Q,v);Rn=m3mul(Rm,m3T(Q));}}
+  if(az){const Q=rotMat([0,0,1],az);v=m3v(Q,v);Rn=m3mul(Rn,m3T(Q));}
+  const Cn=V.add(Xt,V.mul(v,sc));return{R:Rn,t:V.mul(m3v(Rn,Cn),-1)};
 }
-function fhWarm(){   // run the solvers once on made-up data, so the browser has compiled them before they are needed in the middle of a scan
-  try{const f=1000,cx=360,cy=640,Xs=[],kf=[];let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
-    for(let i=0;i<40;i++)Xs.push([rnd()*300-150,rnd()*300-150,rnd()*30]);
-    for(let k=0;k<12;k++){const P={R:rotV([0.2*(rnd()-0.5),0.2*(rnd()-0.5),0.2*(rnd()-0.5)]),t:[20*(rnd()-0.5),20*(rnd()-0.5),380+20*rnd()]},o=[];
-      Xs.forEach((X,j)=>{const q=fhProj(P,X,f,cx,cy);o.push([j,q[0]+rnd()-0.5,q[1]+rnd()-0.5]);});kf.push({R:P.R,t:P.t,o,s:null});}
-    for(let r=0;r<4;r++)fhBA(kf,Xs.map(X=>[X[0]+rnd(),X[1]+rnd(),X[2]+rnd()]),f,cx,cy,4,true);
-    fhFloor(Xs,[0,0,-400]);
-  }catch(e){}
+function fhRebundle(f,cx,cy,first){
+  // While scanning: a small bundle adjustment over a few well-spread viewpoints, with the lens value free.
+  // The first one comes once the phone has moved well away from the start, and is followed by levelling the floor and fixing the size.
+  // Later ones come whenever the phone has seen the markers from a clearly new tilt, or there is a lot more to go on:
+  // a lens value that is a little off (refocusing, a rough calibration) is corrected early this way, before it can spoil the tracking.
+  // Nothing here may stall the tracking: the work is cut into small pieces, one per camera frame.
+  const fr=FH.frames,Mp=FH.map,n=fr.length,rb=FH.rb||(FH.rb={n:0,tilt:0,f,ok:false,cnt:0,ms:0});
+  const stp=Math.max(1,Math.ceil(n/160)),cand=[];for(let i=0;i<n;i+=stp)cand.push(fr[i]);if(cand[cand.length-1]!==fr[n-1])cand.push(fr[n-1]);
+  let tmax=0;if(!first)for(const F of cand){const a=fhTilt(F);if(a>tmax)tmax=a;}
+  rb.n=n;rb.tilt=tmax;rb.cnt++;if(first)FH.boot=true;
+  const tail=()=>{      // after the adjustment (or instead of it): the floor and the size the first time; the other markers, the laser plane and the green preview
+    if(first){const lv=fhLevel(true);FH.boot=lv||true;let tm=0;for(let i=0;i<FH.frames.length;i+=3){const a=fhTilt(FH.frames[i]);if(a>tm)tm=a;}rb.tilt=tm;}
+    fhReacc(FH.f||f,cx,cy);if(!first)for(const q of FH.map)if(q.n>=3){const X=solve3(q.A,q.b);if(X&&V.len(V.sub(X,q.X))<15)q.X=X;}
+    FH.hold=false;if(first)FH.cands=[];FH.lastSt={C:fhC(FH.pose),R:FH.pose.R};
+    for(const F of FH.frames)if(F.pi>=0){const pr=SCN.profiles[F.pi];if(pr)pr.pose={R:m3T(F.R),C:fhC(F)};}
+    FH.jobs.unshift(()=>{if(!first){try{fhLaserLive();}catch(e){}}FH.lzN=SCN.profiles.length;fhCovRebuild();});};
+  if(n<6||Mp.length<6){if(first)FH.jobs.push(tail);return;}
+  // keyframes: the first frame (it holds the frame of reference), the latest, and the ones furthest apart in position and direction
+  const Cs=cand.map(F=>fhC(F)),nc=cand.length,dmin=new Float64Array(nc),sel=[0,nc-1],dist=(a,b)=>V.len(V.sub(Cs[a],Cs[b]))+300*rotAng(cand[a].R,cand[b].R);
+  for(let i=0;i<nc;i++)dmin[i]=Math.min(dist(i,0),dist(i,nc-1));
+  while(sel.length<9){let bi=-1,bd=first?4:25;for(let i=0;i<nc;i++)if(dmin[i]>bd){bd=dmin[i];bi=i;}if(bi<0)break;sel.push(bi);for(let i=0;i<nc;i++){const d=dist(i,bi);if(d<dmin[i])dmin[i]=d;}}
+  const kf=sel.map(j=>cand[j]),cnt=new Map();for(const F of kf)for(const o of F.obs)cnt.set(o[0],(cnt.get(o[0])||0)+1);
+  let use=Mp.filter(p=>(cnt.get(p.id)||0)>=3);
+  if(sel.length<4||use.length<6){if(first)FH.jobs.push(tail);return;}
+  if(use.length>48){use.sort((a,b)=>cnt.get(b.id)-cnt.get(a.id));use=use.slice(0,48);}
+  const idx=new Map(use.map((p,i)=>[p.id,i])),KO=kf.map(F=>({o:F.obs.filter(q=>idx.has(q[0])).map(q=>[idx.get(q[0]),q[1],q[2]]),s:F.sheet||null}));
+  const fc=SCN.meta.cal.fRel*SCN.meta.W,st={R:kf.map(F=>F.R.slice()),t:kf.map(F=>F.t.slice()),X:use.map(p=>p.X.slice()),fs:kf.map(F=>F.f||f),c0:null,c1:0,it:0},fp={w:(0.3/(0.02*fc))**2,f0:median(st.fs)};
+  const iter=()=>{const t0=performance.now(),ba=fhBA(KO.map((q,k)=>({R:st.R[k],t:st.t[k],f:st.fs[k],o:q.o,s:q.s})),st.X,f,cx,cy,1,true,fp);
+    if(st.c0===null)st.c0=ba.cStart;const gain=ba.cStart-ba.cEnd;st.R=ba.Rs;st.t=ba.ts;st.X=ba.Xs;st.fs=ba.fs;st.c1=ba.cEnd;st.it++;rb.ms=Math.max(rb.ms,performance.now()-t0);(rb.tms||(rb.tms=[])).push(+(performance.now()-t0).toFixed(1));
+    FH.jobs.unshift(st.it<5&&gain>1e-6*ba.cStart?iter:apply);};
+  const apply=()=>{
+    if(!st.fs.every(v=>v>0.88*fc&&v<1.12*fc)||!(st.c1<=st.c0)){if(first)tail();return;}
+    let df=0;kf.forEach((F,k)=>{df=Math.max(df,Math.abs(st.fs[k]-(F.f||f))/f);});rb.ok=true;rb.f=median(st.fs);
+    use.forEach((p,j)=>{p.X=st.X[j];});kf.forEach((F,k)=>{F.R=st.R[k];F.t=st.t[k];F.f=st.fs[k];});
+    // every stored frame again on the adjusted markers: the newest two at once, the rest over the next few frames
+    const by=new Map(FH.map.map(p=>[p.id,p])),isK=new Set(kf),fs=FH.frames,n2=fs.length;
+    const repose=F=>{if(isK.has(F))return;let X=[],uv=[];for(const o of F.obs)if(idx.has(o[0])){const q=by.get(o[0]);if(q){X.push(q.X);uv.push([o[1],o[2]]);}}
+      if(X.length<6){X=[];uv=[];for(const o of F.obs){const q=by.get(o[0]);if(q){X.push(q.X);uv.push([o[1],o[2]]);}}}
+      if(X.length>=5){const r=fhPnP(F,X,uv,F.f||f,cx,cy,5,1.5);F.R=r.R;F.t=r.t;}};
+    repose(fs[n2-1]);if(n2>1)repose(fs[n2-2]);FH.hold=true;if(df>0.002)FH.cands=[];let i=0;
+    const chunk=()=>{const e=Math.min(n2-2,i+150);for(;i<e;i++)repose(fs[i]);FH.jobs.unshift(i<n2-2?chunk:tail);};
+    FH.jobs.unshift(chunk);};
+  FH.jobs.push(iter);
+}
+function fhWarm(){
+  // compile the solvers before they are needed in the middle of a scan: runs on made-up data, a few per tick so the start of the scan is not held up
+  const f=1000,cx=360,cy=640;let sd=7,r=0;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  const tick=()=>{try{for(let q=0;q<2;q++){const Xs=[],kf=[];for(let i=0;i<44;i++)Xs.push([rnd()*300-150,rnd()*300-150,rnd()*30]);
+      for(let k=0;k<9;k++){const P={R:rotV([0.4*(rnd()-0.5),0.4*(rnd()-0.5),0.2*(rnd()-0.5)]),t:[20*(rnd()-0.5),20*(rnd()-0.5),380+20*rnd()]},o=[],sh=[];
+        Xs.forEach((X,j)=>{if(rnd()<0.6){const u=fhProj(P,X,f,cx,cy);o.push([j,u[0]+rnd()-0.5,u[1]+rnd()-0.5]);}});
+        if(r%2)for(let i=0;i<12;i++){const X=[rnd()*200-100,rnd()*200-100,0],u=fhProj(P,X,f,cx,cy);sh.push([X[0],X[1],u[0],u[1]]);}
+        kf.push({R:P.R,t:P.t,o,s:r%2?sh:null});}
+      fhBA(kf,Xs.map(X=>[X[0]+rnd(),X[1]+rnd(),X[2]+rnd()]),f*(1+0.02*(rnd()-0.5)),cx,cy,1,true,{w:1e-4,f0:f});
+      if(q===0){fhFloor(Xs,[0,0,-400]);const uv=Xs.map(X=>{const u=fhProj(kf[0],X,f,cx,cy);return[u[0],u[1]];});fhPnP(kf[0],Xs,uv,f,cx,cy,5,1.5);fhPnP(kf[0],Xs,uv,f*1.01,cx,cy,5,1.5,{w:1e-4,f0:f});}}}catch(e){}
+    if(++r<3&&SCN.running)setTimeout(tick,120);};
+  tick();
 }
 function inQuad(q,x,y,mg){let pos=true,neg=true;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],ex=b[0]-a[0],ey=b[1]-a[1],dd=(ex*(y-a[1])-ey*(x-a[0]))/(Math.hypot(ex,ey)||1);if(dd<-mg)pos=false;if(dd>mg)neg=false;}return pos||neg;}
 function freehandFrame(data,t){
   const t0=performance.now(),m=SCN.meta,W=R.W,H=R.H;
   if(W!==m.W||H!==m.H){stopScan('frame size changed');return;}
   if(SCN.t0===null)SCN.t0=t;
-  const f=m.cal.fRel*W,cx=W/2,cy=H/2,L=Math.max(W,H),o=detOpts(),rM=Math.max(6,0.0105*L),k1=Math.max(3,0.003*L),k2=Math.max(2,0.002*L);
+  let f=FH.f||m.cal.fRel*W,fNew=0;const fc0=m.cal.fRel*W,cx=W/2,cy=H/2,L=Math.max(W,H),o=detOpts(),rM=Math.max(6,0.0105*L),k1=Math.max(3,0.003*L),k2=Math.max(2,0.002*L);
   FH.fi++;
   const line=R.pos?{pos:R.pos,orient:R.posOrient,step:o.step}:null,dets=detectMarkers(data,W,H,line),st=new Uint8Array(dets.length);
-  FH.dets=dets;FH.mstat=st;
+  FH.dets=dets;FH.mstat=st;if(FH.fi===1)fhSnap('start');
   const cam=R.hasCam&&R.camN>=8&&R.pos&&R.pos.length===m.nS?fhMaskCam(dets,m):null;
+  const vf=fhFlow(dets,t,cx,cy,L),unskew=(u,v)=>{const x=u-cx,y=v-cy,tau=FH.rs[0]*(u/W-0.5)+FH.rs[1]*(v/H-0.5);return[u-tau*(vf[0]*x+vf[1]*y+vf[2]),v-tau*(vf[3]*x+vf[4]*y+vf[5])];};FH.vfNow=vf;FH.rsNow=FH.rs.slice();
+  for(const d of dets){d.ur=d.u;d.vr=d.v;if(vf){const q=unskew(d.u,d.v);d.u=q[0];d.v=q[1];}}      // rolling shutter: every marker to where it was at the moment the middle of the picture was read
   const done=()=>{FH.ms=FH.ms?FH.ms*0.9+(performance.now()-t0)*0.1:performance.now()-t0;};
   // The calibration board lying in the scene anchors the scan (any marker layout). Without it the scan starts from markers on a flat area.
   let board=null;
-  if(FH.anchor!=='markers'&&(!FH.pose?FH.fi%3===1:(FH.map.length<2*FH_MIN||!FH.good||FH.fi-FH.sheetF>=6))){FH.sheetF=FH.fi;const bd=detectRings(data,W,H);if(bd.ok){const bp=fhBoardPose(bd,f,cx,cy,line);if(bp&&bp.rms<1.5&&bp.px>=30&&bp.tilt<=55)board=bp;}}
+  if(FH.anchor!=='markers'&&(!FH.pose?FH.fi%3===1:(FH.map.length<2*FH_MIN||!FH.good||FH.fi-FH.sheetF>=6))){FH.sheetF=FH.fi;const bd=detectRings(data,W,H);if(bd.ok){const bp=fhBoardPose(bd,f,cx,cy,line);if(bp&&bp.rms<1.5&&bp.px>=30&&bp.tilt<=55){board=bp;if(vf)board.uv=board.uv.map(q=>unskew(q[0],q[1]));}}}
   if(board&&!FH.anchor){FH.anchor='board';FH.init=null;FH.scaled=true;}
-  if(!FH.pose&&!board){if(!fhInit(dets,t,f,cx,cy,W,H,cam))FH.state=FH.init?'init':'seek';return done();}
+  if(!FH.pose&&!board){if(!fhInit(dets,t,f,cx,cy,W,H,cam)){FH.state=FH.init?'init':'seek';fhLog(t,dets.length,false,cam?R.camN:0);}return done();}
   let base=FH.good&&FH.pose&&FH.map.length>=FH_MIN?fhPredict(t):(board||fhPredict(t)),hyp=false;const bb=base===board,tried=new Set();let sol=null,pairs=[];   // while tracking is good the markers lead and the board only adds its points
   if(base){
-    const solve=(P0,pp)=>{const X=[],uv=[];for(const p of pp){X.push(FH.map[p[0]].X);uv.push([dets[p[1]].u,dets[p[1]].v]);}
+    const solve=(P0,pp,fpr)=>{const X=[],uv=[];for(const p of pp){X.push(FH.map[p[0]].X);uv.push([dets[p[1]].u,dets[p[1]].v]);}
       if(board)for(let k=0;k<board.X.length;k++){X.push(board.X[k]);uv.push(board.uv[k]);}
-      return X.length>=5?fhPnP(P0,X,uv,f,cx,cy,10,2):null;};
+      return X.length>=5?fhPnP(P0,X,uv,f,cx,cy,10,2,fpr):null;};
     if(FH.map.length){let mt=fhMatch(base,dets,f,cx,cy,W,H,bb?0:(FH.good?0.05:0.25)*L,bb||FH.good?rM:1.5*rM);
       if(!bb&&mt.pairs.length<8){   // prediction failed: try the roll about the lens axis around the prediction; when lost, also every viewpoint visited so far
         const hs=[[base,[0,8,-8,16,-16,24,-24,32,-32]]];
-        if(!FH.good){hs.push([{R:FH.pose.R,t:FH.pose.t},[0,8,-8,16,-16,24,-24,32,-32]]);const n=FH.frames.length,stp=Math.max(1,Math.ceil(n/24));for(let q=n-1-(FH.fi%stp);q>=0;q-=stp)hs.push([FH.frames[q],[0,15,-15,30,-30]]);}   // a different part of the visited viewpoints each frame
+        if(!FH.good){hs.push([{R:FH.pose.R,t:FH.pose.t},[0,8,-8,16,-16,24,-24,32,-32]]);
+          for(const sc of[0.9,1.1,0.8,1.25,0.65,1.5])hs.push([fhOrbit(FH.pose,0,sc),[0]]);for(const el of[8,-8,16,-16])hs.push([fhOrbit(FH.pose,el*DEG,1),[0]]);     // the phone may come back nearer, further, higher or lower than where the markers were lost
+          if(FH.boot||FH.anchor==='board'){const ph=FH.lost%3;for(let q=1+ph;q<=30;q+=3)for(const sg of[1,-1])hs.push([fhOrbit(FH.pose,0,1,sg*q*6*DEG),[0]]);}     // or further round the object: every 6 degrees all the way round, a third of them each frame
+          const n=FH.frames.length,stp=Math.max(1,Math.ceil(n/24));for(let q=n-1-(FH.fi%stp);q>=0;q-=stp)hs.push([FH.frames[q],[0,15,-15,30,-30]]);}   // a different part of the visited viewpoints each frame
         let best=mt,bp=base;const enough=Math.max(10,0.6*dets.length);
         search:for(const[h,rolls]of hs)for(const a of rolls){const Rz=rotV([0,0,a*DEG]),P={R:m3mul(Rz,h.R),t:m3v(Rz,h.t)},q=fhMatch(P,dets,f,cx,cy,W,H,0.25*L,1.5*rM);if(q.pairs.length>best.pairs.length+1){best=q;bp=P;if(q.pairs.length>=enough)break search;}}
         if(bp!==base){base=bp;hyp=true;}mt=best;}
@@ -2287,38 +2549,60 @@ function freehandFrame(data,t){
     if(sol&&FH.map.length){
       const keep=pairs.filter((p,i)=>sol.res[i]<k1),s1=keep.length>=5||board?solve(sol,keep):null;
       if(s1){pairs=fhMatch(s1,dets,f,cx,cy,W,H,0,rM).pairs;for(const p of pairs)tried.add(p[0]);let s2=solve(s1,pairs);
-        if(s2){pairs=pairs.filter((p,i)=>s2.res[i]<k2);s2=solve(s2,pairs);}
+        if(s2){const r0=s2.res.slice(0,pairs.length).sort((a,b)=>a-b),k2a=pairs.length>=12?clamp(2.6*r0[r0.length>>1],k2,2.4*k2):k2;pairs=pairs.filter((p,i)=>s2.res[i]<k2a);s2=solve(s2,pairs);}      // (with many markers the cut follows how well they fit as a whole)
         sol=s2;}
       else sol=null;}
+    // The lens value of this very picture. A phone refocuses as it moves nearer or further, which changes the focal length by about 1 %;
+    // a tilted view of enough markers shows it to a fraction of a percent, so it is measured here rather than assumed.
+    if(sol&&pairs.length>=10&&fhTilt(sol)>=18*DEG&&fhWide(pairs.map(p=>dets[p[1]]),W,H)){const s7=solve(sol,pairs,{w:(0.3/(0.015*f))**2,f0:f});
+      if(s7&&s7.f>0.9*fc0&&s7.f<1.1*fc0){let e7=0,e6=0;for(let i=0;i<pairs.length;i++){e7+=s7.res[i]**2;e6+=sol.res[i]**2;}
+        // far off (a rough calibration, or the first tilted view): take it at once; otherwise follow slowly, since single pictures jitter with the lens stabiliser
+        fNew=Math.abs(s7.f-f)>0.012*f&&e7<0.5*e6?s7.f:f+0.2*(s7.f-f);f=fNew;const s6=solve(s7,pairs);if(s6)sol=s6;}}
   }
   let ok=false;FH.why=base?'nosol':'nobase';
   if(sol){
     const nm=pairs.length;let e2=0;for(let i=0;i<nm;i++)e2+=sol.res[i]**2;
-    var vis=[];for(const p of FH.map){const q=fhProj(sol,p.X,f,cx,cy);if(q[2]>20&&q[0]>0.02*W&&q[0]<0.98*W&&q[1]>0.02*H&&q[1]<0.98*H)vis.push(p);}const nVis=vis.length;
+    var vis=[];const Cs=fhC(sol),mkr=f*(+ST.scan.mk||6)*5/3;     // markers that should be seen: inside the picture and not too small or too slanted to show their ring
+    for(const p of FH.map){const q=fhProj(sol,p.X,f,cx,cy);if(!(q[2]>20&&q[0]>0.02*W&&q[0]<0.98*W&&q[1]>0.02*H&&q[1]<0.98*H))continue;
+      const dx=Cs[0]-p.X[0],dy=Cs[1]-p.X[1],dz=Cs[2]-p.X[2],d2=dx*dx+dy*dy+dz*dz;if(mkr*Math.abs(dz)/d2>=8)vis.push(p);}const nVis=vis.length;
     FH.rms=nm?Math.sqrt(e2/nm):0;FH.inl=nm;FH.nVis=nVis;
     if(board){let s2=0;for(let i=nm;i<sol.res.length;i++)s2+=sol.res[i]**2;ok=Math.sqrt(s2/Math.max(1,sol.res.length-nm))<1.5&&(FH.map.length<FH_MIN||nVis<6||(nm>=5&&nm>=0.35*nVis&&FH.rms<1.2*Math.max(1,L/1280)));FH.why=ok?'':'board';}   // the board and the markers must agree
-    else{const relock=!FH.good||hyp;ok=nm>=(relock?8:6)&&nm>=(relock?0.5:0.35)*nVis&&FH.rms<(relock?0.8:1.2)*Math.max(1,L/1280);FH.why=ok?'':nm<(relock?8:6)?'few':FH.rms>=(relock?0.8:1.2)*Math.max(1,L/1280)?'rms':'ratio';
-      if(ok&&FH.good&&!hyp&&base){const d=V.len(V.sub(fhC(sol),fhC(base)));if(d>30||rotAng(sol.R,base.R)>8*DEG){ok=false;FH.why='jump';}}}   // a sudden jump is a false match, not hand motion
+    else{const relock=!FH.good||hyp,lng=relock&&FH.lost>45,sc=Math.max(1,L/1280),nMin=relock?(lng?10:8):6,rat=relock?(lng?0.3:0.5):0.35,many=nm>=14&&nm>=0.6*nVis,rLim=(many?(relock?1.8:2.6):relock?(lng?0.6:0.8):1.2)*sc;     // lost for a while: a tight fit on 10 markers is enough, the map may hold stale points. Many markers that agree may fit more roughly: a phone reads its picture out row by row while it moves, and its lens floats
+      ok=nm>=nMin&&nm>=rat*nVis&&FH.rms<rLim;FH.why=ok?'':nm<nMin?'few':FH.rms>=rLim?'rms':'ratio';
+      if(!ok&&FH.why==='ratio'&&nm>=12&&FH.rms<0.6*sc){const fin=new Set(pairs.map(p=>FH.map[p[0]]));for(const p of vis)if(!fin.has(p))p.bad++;FH.map=FH.map.filter(p=>p.bad<8||fin.has(p));}     // the pose is clear but many mapped markers are not where the map says: those are stale, let them go
+      if(ok&&FH.good&&!hyp&&base){const d=V.len(V.sub(fhC(sol),fhC(base))),gap=clamp((t-FH.tPrev)/0.05,1,3);if(d>30*gap||rotAng(sol.R,base.R)>8*DEG*gap){ok=false;FH.why='jump';}}}   // a sudden jump is a false match, not hand motion (more room when frames were skipped)
   }
   if(ok){
     FH.prev=FH.pose&&FH.tPrev!=null&&t-FH.tPrev<1?FH.pose:null;FH.dtPrev=FH.prev?t-FH.tPrev:0;FH.tPrev=t;
-    FH.pose={R:sol.R,t:sol.t};FH.good=true;FH.lost=0;
+    FH.pose={R:sol.R,t:sol.t};FH.good=true;FH.lost=0;if(fNew)FH.f=fNew;
+    if(vf&&!board&&pairs.length>=10&&FH.rms<2){try{fhRsLearn(sol,pairs,dets,vf,f,cx,cy,W,H);}catch(e){console.error(e);}}
     const Cc=fhC(FH.pose),fin=new Set();for(const p of pairs){st[p[1]]=2;fin.add(p[0]);const mp=FH.map[p[0]];mp.seen++;mp.bad=Math.max(0,mp.bad-1);}
     for(const j of tried)if(!fin.has(j))FH.map[j].bad++;for(const p of vis)p.exp++;
     if(FH.rms<1||board){const ds=[];
-      for(let i=0;i<pairs.length;i++){const[j,k]=pairs[i],mp=FH.map[j],dd=V.len(V.sub(mp.X,Cc));ds.push(dd);if(sol.res[i]>1.5||V.len(V.sub(Cc,mp.lastC))<2)continue;
+      for(let i=0;i<pairs.length;i++){const[j,k]=pairs[i],mp=FH.map[j],dd=V.len(V.sub(mp.X,Cc));ds.push(dd);if(FH.hold||sol.res[i]>1.5||V.len(V.sub(Cc,mp.lastC))<2)continue;
         rayAcc(mp.A,mp.b,Cc,fhRay(FH.pose,dets[k].u,dets[k].v,f,cx,cy),(400/dd)**2);mp.n++;mp.lastC=Cc;const X=solve3(mp.A,mp.b);if(X)mp.X=X;}
       if(ds.length)FH.med=median(ds);
       fhCands(FH.pose,Cc,dets,st,f,cx,cy,1.6*rM);}
     FH.state=FH.anchor==='board'&&FH.map.length<FH_MIN?'map':'track';
     const ls=FH.lastSt;
     if(!ls||V.len(V.sub(Cc,ls.C))>0.4||rotAng(FH.pose.R,ls.R)>0.12*DEG){
-      fhStore(t,FH.pose,pairs.map(p=>[FH.map[p[0]].id,dets[p[1]].u,dets[p[1]].v]),board?board.X.map((X,q)=>[X[0],X[1],board.uv[q][0],board.uv[q][1]]):null,cam);
-      if(FH.anchor==='markers'&&!FH.boot&&((FH.frames.length>=30&&V.len(V.sub(Cc,FH.C0))>0.3*FH.med)||FH.frames.length>=200)){try{fhBootstrap(f,cx,cy);}catch(e){console.error(e);}}
-      if(!FH.scaled&&cam&&FH.fi%20===0){try{fhRescale(f,cx,cy);}catch(e){console.error(e);}}}
+      fhStore(t,FH.pose,pairs.map(p=>[FH.map[p[0]].id,dets[p[1]].u,dets[p[1]].v]),board?board.X.map((X,q)=>[X[0],X[1],board.uv[q][0],board.uv[q][1]]):null,cam,dets.onLine,f);
+      if(FH.anchor==='markers'&&!FH.boot&&!FH.jobs.length&&((FH.frames.length>=30&&V.len(V.sub(Cc,FH.C0))>0.3*FH.med)||FH.frames.length>=200)){try{fhRebundle(f,cx,cy,true);}catch(e){console.error(e);}}
+      else if((FH.boot||FH.anchor==='board')&&FH.map.length>=8&&!FH.jobs.length){const rb=FH.rb,nf=FH.frames.length;      // again when there is a lot more to go on, or a clearly new tilt while the lens value is not settled
+        if(rb?(nf>=1.6*rb.n+10||(!rb.ok&&nf>=rb.n+15&&fhTilt(FH.pose)>rb.tilt+12*DEG)):nf>=40){try{fhRebundle(FH.f||f,cx,cy);}catch(e){console.error(e);}}}
+      if(!FH.scaled&&cam&&FH.fi%20===0&&!FH.jobs.length){try{fhRescale(FH.f||f,cx,cy);}catch(e){console.error(e);}}
+      else if(cam&&!m.mkOnly&&(FH.boot||FH.anchor==='board')&&SCN.profiles.length-FH.lzN>=80&&!FH.jobs.length){FH.lzN=SCN.profiles.length;FH.jobs.push(()=>{let ch=false;try{ch=fhLaserLive();}catch(e){console.error(e);}if(ch)fhCovRebuild();});}}
     if(FH.fi%10===0)FH.map=FH.map.filter(p=>!(p.bad>=8||(p.exp>=20&&p.seen<=2)||(p.exp>=60&&p.seen<0.12*p.exp)));     // drop points that keep failing or are hardly ever seen where they should be
   }else{FH.good=false;FH.lost++;if(FH.pose)FH.nLost++;FH.state=FH.pose?'lost':'seek';FH.inl=0;}
+  if(ok){fhSnap('tracking');if(FH.frames.length>=240)fhSnap('middle');}else if(FH.pose&&FH.lost===8)fhSnap('lost');      // (a tag is taken once)
+  if(FH.jobs.length){const j=FH.jobs.shift();try{j();}catch(e){console.error(e);}}      // mid-scan refinement, one small piece per frame
+  fhLog(t,dets.length,ok,cam?R.camN:0);
   done();
+}
+const FH_WHY=['','nobase','nosol','few','rms','ratio','jump','board'];
+function fhLog(t,nd,ok,nl){   // one line per processed frame, for the scan report
+  const L=FH.log;if(L.length>=12*20000)return;const P=FH.pose,h=ok&&P?-fhC(P)[2]:NaN;
+  L.push(+(t-(SCN.t0||0)).toFixed(3),['seek','init','map','track','lost'].indexOf(FH.state),nd,ok?FH.inl:0,FH.nVis||0,+(FH.rms||0).toFixed(3),Math.max(0,FH_WHY.indexOf(FH.why||'')),+(h||0).toFixed(1),nl,+(FH.f||0).toFixed(2),FH.map.length,ok&&P?+(fhTilt(P)/DEG).toFixed(1):0);
 }
 function invN(A,n){const out=new Float64Array(n*n);for(let i=0;i<n;i++){const e=new Array(n).fill(0);e[i]=1;const x=solveLin(A,e,n);if(!x)return null;for(let r=0;r<n;r++)out[r*n+i]=x[r];}return out;}
 function cholSolve(A,b,n){
@@ -2328,81 +2612,246 @@ function cholSolve(A,b,n){
   const y=new Float64Array(n);for(let i=0;i<n;i++){let s=b[i];for(let k=0;k<i;k++)s-=L[i*n+k]*y[k];y[i]=s/L[i*n+i];}
   const x=new Float64Array(n);for(let i=n-1;i>=0;i--){let s=y[i];for(let k=i+1;k<n;k++)s-=L[k*n+i]*x[k];x[i]=s/L[i*n+i];}return x;
 }
-function fhBA(kf,Xp,f,cx,cy,iters,fix0){
+const BAW={K:0,M:0,O:0,n:0,ju:new Float64Array(7),jv:new Float64Array(7),L7:new Float64Array(49),Li:new Float64Array(49),D7:new Float64Array(49),y7:new Float64Array(7),z7:new Float64Array(7),dR:new Float64Array(9)};
+function baWork(K,M,O,nR){   // work arrays of the bundle adjustment, kept between calls: allocating while it runs makes the browser stall now and then
+  const W=BAW;
+  if(K>W.K){W.K=K;W.Hcc=new Float64Array(49*K);W.gc=new Float64Array(7*K);W.Ci=new Float64Array(49*K);W.R=new Float64Array(9*K);W.t=new Float64Array(3*K);W.Rn=new Float64Array(9*K);W.tn=new Float64Array(3*K);W.fk=new Float64Array(K);W.fn=new Float64Array(K);W.o0=new Int32Array(K+1);}
+  if(M>W.M){W.M=M;W.Hpp=new Float64Array(9*M);W.gp=new Float64Array(3*M);W.X=new Float64Array(3*M);W.Xn=new Float64Array(3*M);W.cnt=new Int32Array(M);}
+  if(O>W.O){W.O=O;W.B=new Float64Array(21*O);W.T=new Float64Array(21*O);W.oj=new Int32Array(O);W.ou=new Float64Array(2*O);}
+  if(nR>W.n){W.n=nR;W.S=new Float64Array(nR*nR);W.L=new Float64Array(nR*nR);W.rhs=new Float64Array(nR);W.yv=new Float64Array(nR);W.dp=new Float64Array(nR);}
+  return W;
+}
+function fhBA(kf,Xp,f,cx,cy,iters,fix0,fp){
   // bundle adjustment: all keyframe poses + all marker positions, Huber-weighted reprojection error.
-  // Sheet dots are fixed world points, so the frames that saw the sheet hold scale, position and the floor.
+  // With fp = {w, f0} every keyframe also has its own focal length as an unknown (a phone refocuses as it moves), held near f0 where its view cannot tell it.
+  // Keyframes start from kf[k].f (or f). Sheet dots are fixed world points, so the frames that saw the sheet hold scale, position and the floor.
   // Cameras are eliminated (Schur complement); the reduced system over the markers is solved densely.
-  const K=kf.length,M=Xp.length,n3=3*M,hub=1.5,hb=e=>e<=hub?e*e:2*hub*e-hub*hub,cnt=new Int32Array(M);
-  for(const F of kf)for(const o of F.o)cnt[o[0]]++;
-  let Rs=kf.map(F=>F.R.slice()),ts=kf.map(F=>F.t.slice()),Xs=Xp.map(X=>X.slice()),lam=1e-4;
-  const cost=(Rs,ts,Xs)=>{let c=0;for(let k=0;k<K;k++){const R=Rs[k],t=ts[k],one=(X,u,v)=>{const x=R[0]*X[0]+R[1]*X[1]+R[2]*X[2]+t[0],y=R[3]*X[0]+R[4]*X[1]+R[5]*X[2]+t[1],z=R[6]*X[0]+R[7]*X[1]+R[8]*X[2]+t[2];c+=z>1?hb(Math.hypot(f*x/z+cx-u,f*y/z+cy-v)):1e6;};
-    for(const o of kf[k].o)one(Xs[o[0]],o[1],o[2]);if(kf[k].s)for(const q of kf[k].s)one([q[0],q[1],0],q[2],q[3]);}return c;};
-  let c0=cost(Rs,ts,Xs);const cStart=c0;let its=0;
+  const K=kf.length,M=Xp.length,n3=3*M,nc=fp?7:6,hub=1.5;let O=0;for(const F of kf)O+=F.o.length;
+  const W=baWork(K,M,Math.max(1,O),Math.max(1,n3)),R=W.R,t=W.t,X=W.X,Rn=W.Rn,tn=W.tn,Xn=W.Xn,fk=W.fk,fn=W.fn,o0=W.o0,oj=W.oj,ou=W.ou,cnt=W.cnt,B=W.B,T=W.T,Hcc=W.Hcc,gc=W.gc,Ci=W.Ci,Hpp=W.Hpp,gp=W.gp,S=W.S,rhs=W.rhs,ju=W.ju,jv=W.jv,D=W.D7,L7=W.L7,Li=W.Li,y=W.y7,z7=W.z7,dR=W.dR;
+  cnt.fill(0,0,M);
+  for(let k=0,i=0;k<K;k++){const F=kf[k];o0[k]=i;fk[k]=F.f>0?F.f:f;for(let a=0;a<9;a++)R[k*9+a]=F.R[a];for(let a=0;a<3;a++)t[k*3+a]=F.t[a];for(const o of F.o){oj[i]=o[0];ou[2*i]=o[1];ou[2*i+1]=o[2];cnt[o[0]]++;i++;}o0[k+1]=i;}
+  for(let j=0;j<M;j++){const q=Xp[j];X[3*j]=q[0];X[3*j+1]=q[1];X[3*j+2]=q[2];}
+  let lam=1e-4,its=0,trials=0;
+  const cost=(R,t,X,fk)=>{let c=0;
+    for(let k=0;k<K;k++){const r=k*9,q=k*3,fc=fk[k];if(fp)c+=fp.w*(fc-fp.f0)*(fc-fp.f0);
+      for(let i=o0[k];i<o0[k+1];i++){const j=3*oj[i],X0=X[j],X1=X[j+1],X2=X[j+2],x=R[r]*X0+R[r+1]*X1+R[r+2]*X2+t[q],yy=R[r+3]*X0+R[r+4]*X1+R[r+5]*X2+t[q+1],z=R[r+6]*X0+R[r+7]*X1+R[r+8]*X2+t[q+2];
+        if(z>1){const du=fc*x/z+cx-ou[2*i],dv=fc*yy/z+cy-ou[2*i+1],e=Math.sqrt(du*du+dv*dv);c+=e<=hub?e*e:2*hub*e-hub*hub;}else c+=1e6;}
+      const sh=kf[k].s;if(sh)for(let m=0;m<sh.length;m++){const p=sh[m],x=R[r]*p[0]+R[r+1]*p[1]+t[q],yy=R[r+3]*p[0]+R[r+4]*p[1]+t[q+1],z=R[r+6]*p[0]+R[r+7]*p[1]+t[q+2];
+        if(z>1){const du=fc*x/z+cx-p[2],dv=fc*yy/z+cy-p[3],e=Math.sqrt(du*du+dv*dv);c+=e<=hub?e*e:2*hub*e-hub*hub;}else c+=1e6;}}
+    return c;};
+  let c0=cost(R,t,X,fk);const cStart=c0;
   for(let it=0;it<iters;it++){its=it+1;
-    const Hcc=[],gc=[],Hcp=[],Hpp=Array.from({length:M},()=>new Float64Array(9)),gp=Array.from({length:M},()=>new Float64Array(3));
-    for(let k=0;k<K;k++){const R=Rs[k],t=ts[k],Hk=new Float64Array(36),gk=new Float64Array(6),lst=[];
-      const add=(X,u,v,j)=>{const x=R[0]*X[0]+R[1]*X[1]+R[2]*X[2]+t[0],y=R[3]*X[0]+R[4]*X[1]+R[5]*X[2]+t[1],z=R[6]*X[0]+R[7]*X[1]+R[8]*X[2]+t[2];if(!(z>1))return;
-        const iz=1/z,xz=x*iz,yz=y*iz,du=f*xz+cx-u,dv=f*yz+cy-v,e=Math.hypot(du,dv),w=e<=hub?1:hub/e,fz=f*iz;
-        const ju=[-f*xz*yz,f*(1+xz*xz),-f*yz,fz,0,-fz*xz],jv=[-f*(1+yz*yz),f*xz*yz,f*xz,0,fz,-fz*yz];
-        for(let a=0;a<6;a++){gk[a]+=w*(ju[a]*du+jv[a]*dv);for(let b=a;b<6;b++)Hk[a*6+b]+=w*(ju[a]*ju[b]+jv[a]*jv[b]);}
-        if(j<0)return;
-        const Ju=[fz*R[0]-fz*xz*R[6],fz*R[1]-fz*xz*R[7],fz*R[2]-fz*xz*R[8]],Jv=[fz*R[3]-fz*yz*R[6],fz*R[4]-fz*yz*R[7],fz*R[5]-fz*yz*R[8]],Hj=Hpp[j],gj=gp[j];
-        for(let a=0;a<3;a++){gj[a]+=w*(Ju[a]*du+Jv[a]*dv);for(let b=0;b<3;b++)Hj[a*3+b]+=w*(Ju[a]*Ju[b]+Jv[a]*Jv[b]);}
-        const B=new Float64Array(18);for(let a=0;a<6;a++)for(let b=0;b<3;b++)B[a*3+b]=w*(ju[a]*Ju[b]+jv[a]*Jv[b]);lst.push([j,B]);};
-      for(const o of kf[k].o)add(Xs[o[0]],o[1],o[2],o[0]);
-      if(kf[k].s)for(const q of kf[k].s)add([q[0],q[1],0],q[2],q[3],-1);
-      for(let a=0;a<6;a++)for(let b=0;b<a;b++)Hk[a*6+b]=Hk[b*6+a];
-      Hcc.push(Hk);gc.push(gk);Hcp.push(lst);}
+    Hcc.fill(0,0,49*K);gc.fill(0,0,7*K);Hpp.fill(0,0,9*M);gp.fill(0,0,3*M);
+    for(let k=0;k<K;k++){const r=k*9,q=k*3,h=k*49,g=k*7,fc=fk[k],sh=kf[k].s,nP=o0[k+1]-o0[k],nA=nP+(sh?sh.length:0);
+      for(let m=0;m<nA;m++){const isP=m<nP,i=o0[k]+m;let X0,X1,X2,u,v,j=-1;
+        if(isP){j=oj[i];X0=X[3*j];X1=X[3*j+1];X2=X[3*j+2];u=ou[2*i];v=ou[2*i+1];}else{const p=sh[m-nP];X0=p[0];X1=p[1];X2=0;u=p[2];v=p[3];}
+        const x=R[r]*X0+R[r+1]*X1+R[r+2]*X2+t[q],yy=R[r+3]*X0+R[r+4]*X1+R[r+5]*X2+t[q+1],z=R[r+6]*X0+R[r+7]*X1+R[r+8]*X2+t[q+2];
+        if(!(z>1)){if(isP){const b0=21*i;for(let a=0;a<21;a++)B[b0+a]=0;}continue;}
+        const iz=1/z,xz=x*iz,yz=yy*iz,du=fc*xz+cx-u,dv=fc*yz+cy-v,e=Math.sqrt(du*du+dv*dv),w=e<=hub?1:hub/e,fz=fc*iz;
+        ju[0]=-fc*xz*yz;ju[1]=fc*(1+xz*xz);ju[2]=-fc*yz;ju[3]=fz;ju[4]=0;ju[5]=-fz*xz;ju[6]=xz;jv[0]=-fc*(1+yz*yz);jv[1]=fc*xz*yz;jv[2]=fc*xz;jv[3]=0;jv[4]=fz;jv[5]=-fz*yz;jv[6]=yz;
+        for(let a=0;a<nc;a++){const wa=w*ju[a],wb=w*jv[a];gc[g+a]+=wa*du+wb*dv;for(let b=a;b<nc;b++)Hcc[h+a*7+b]+=wa*ju[b]+wb*jv[b];}
+        if(!isP)continue;
+        const Ju0=fz*(R[r]-xz*R[r+6]),Ju1=fz*(R[r+1]-xz*R[r+7]),Ju2=fz*(R[r+2]-xz*R[r+8]),Jv0=fz*(R[r+3]-yz*R[r+6]),Jv1=fz*(R[r+4]-yz*R[r+7]),Jv2=fz*(R[r+5]-yz*R[r+8]),pj=9*j,gj=3*j;
+        gp[gj]+=w*(Ju0*du+Jv0*dv);gp[gj+1]+=w*(Ju1*du+Jv1*dv);gp[gj+2]+=w*(Ju2*du+Jv2*dv);
+        Hpp[pj]+=w*(Ju0*Ju0+Jv0*Jv0);Hpp[pj+1]+=w*(Ju0*Ju1+Jv0*Jv1);Hpp[pj+2]+=w*(Ju0*Ju2+Jv0*Jv2);Hpp[pj+3]+=w*(Ju1*Ju0+Jv1*Jv0);Hpp[pj+4]+=w*(Ju1*Ju1+Jv1*Jv1);Hpp[pj+5]+=w*(Ju1*Ju2+Jv1*Jv2);Hpp[pj+6]+=w*(Ju2*Ju0+Jv2*Jv0);Hpp[pj+7]+=w*(Ju2*Ju1+Jv2*Jv1);Hpp[pj+8]+=w*(Ju2*Ju2+Jv2*Jv2);
+        const b0=21*i;for(let a=0;a<nc;a++){const wa=w*ju[a],wb=w*jv[a];B[b0+a*3]=wa*Ju0+wb*Jv0;B[b0+a*3+1]=wa*Ju1+wb*Jv1;B[b0+a*3+2]=wa*Ju2+wb*Jv2;}}
+      if(fp){Hcc[h+48]+=fp.w;gc[g+6]+=fp.w*(fc-fp.f0);}
+      for(let a=0;a<nc;a++)for(let b=0;b<a;b++)Hcc[h+a*7+b]=Hcc[h+b*7+a];}
     let ok=false;
-    for(let tr=0;tr<8&&!ok;tr++){
-      const S=new Float64Array(n3*n3),rhs=new Float64Array(n3),Ci=[];
-      for(let j=0;j<M;j++)for(let a=0;a<3;a++){rhs[3*j+a]=-gp[j][a];for(let b=0;b<3;b++)S[(3*j+a)*n3+3*j+b]=Hpp[j][a*3+b];S[(3*j+a)*n3+3*j+a]+=lam*Hpp[j][a*3+a]+(cnt[j]<2?1e9:1e-9);}
+    for(let tr=0;tr<8&&!ok;tr++){trials++;
+      S.fill(0,0,n3*n3);rhs.fill(0,0,n3);
+      for(let j=0;j<M;j++)for(let a=0;a<3;a++){rhs[3*j+a]=-gp[3*j+a];for(let b=0;b<3;b++)S[(3*j+a)*n3+3*j+b]=Hpp[9*j+a*3+b];S[(3*j+a)*n3+3*j+a]+=lam*Hpp[9*j+a*3+a]+(cnt[j]<2?1e9:1e-9);}
       let bad=false;
-      for(let k=0;k<K&&!bad;k++){const D=Float64Array.from(Hcc[k]);for(let a=0;a<6;a++)D[a*6+a]+=lam*D[a*6+a]+1e-9+(fix0&&k===0?1e12:0);const I6=invN(D,6);if(!I6){bad=true;break;}Ci.push(I6);
-        const lst=Hcp[k],g=gc[k],y=new Float64Array(6);for(let a=0;a<6;a++){let s=0;for(let b=0;b<6;b++)s+=I6[a*6+b]*g[b];y[a]=s;}
-        const T=lst.map(([,B])=>{const o=new Float64Array(18);for(let a=0;a<6;a++)for(let c=0;c<3;c++){let s=0;for(let q=0;q<6;q++)s+=I6[a*6+q]*B[q*3+c];o[a*3+c]=s;}return o;});
-        for(let a=0;a<lst.length;a++){const ja=lst[a][0],Ba=lst[a][1];
-          for(let r=0;r<3;r++){let s=0;for(let q=0;q<6;q++)s+=Ba[q*3+r]*y[q];rhs[3*ja+r]+=s;}
-          for(let b=0;b<lst.length;b++){const jb=lst[b][0],Tb=T[b];
-            for(let r=0;r<3;r++){const row=(3*ja+r)*n3+3*jb;for(let c=0;c<3;c++){let s=0;for(let q=0;q<6;q++)s+=Ba[q*3+r]*Tb[q*3+c];S[row+c]-=s;}}}}}
-      const dp=bad?null:cholSolve(S,rhs,n3);if(!dp){lam*=10;continue;}
-      const nR=[],nt=[];
-      for(let k=0;k<K;k++){const z=Float64Array.from(gc[k],v=>-v);for(const[j,B]of Hcp[k])for(let a=0;a<6;a++)z[a]-=B[a*3]*dp[3*j]+B[a*3+1]*dp[3*j+1]+B[a*3+2]*dp[3*j+2];
-        const I6=Ci[k],dc=[0,0,0,0,0,0];for(let a=0;a<6;a++){let s=0;for(let b=0;b<6;b++)s+=I6[a*6+b]*z[b];dc[a]=s;}
-        const dR=rotV([dc[0],dc[1],dc[2]]);nR.push(m3mul(dR,Rs[k]));nt.push(V.add(m3v(dR,ts[k]),[dc[3],dc[4],dc[5]]));}
-      const nX=Xs.map((X,j)=>[X[0]+dp[3*j],X[1]+dp[3*j+1],X[2]+dp[3*j+2]]),c1=cost(nR,nt,nX);
-      if(c1<c0){const rel=(c0-c1)/c0;Rs=nR;ts=nt;Xs=nX;c0=c1;lam=Math.max(1e-9,lam/4);ok=true;if(rel<1e-8)it=iters;}else lam*=8;}
+      for(let k=0;k<K&&!bad;k++){const h=k*49,g=k*7,i0=o0[k],i1=o0[k+1];
+        for(let a=0;a<nc;a++)for(let b=0;b<nc;b++)D[a*7+b]=Hcc[h+a*7+b];for(let a=0;a<nc;a++)D[a*7+a]+=lam*D[a*7+a]+1e-9+(fix0&&k===0&&a<6?1e12:0);
+        // inverse of the camera block (Cholesky)
+        for(let j=0;j<nc&&!bad;j++){let sm=D[j*7+j];for(let m=0;m<j;m++)sm-=L7[j*7+m]*L7[j*7+m];if(!(sm>0)){bad=true;break;}const d=Math.sqrt(sm);L7[j*7+j]=d;for(let i=j+1;i<nc;i++){let v=D[i*7+j];for(let m=0;m<j;m++)v-=L7[i*7+m]*L7[j*7+m];L7[i*7+j]=v/d;}}
+        if(bad)break;
+        for(let i=0;i<nc;i++){for(let j=0;j<=i;j++){let sm=i===j?1:0;for(let m=j;m<i;m++)sm-=L7[i*7+m]*Li[m*7+j];Li[i*7+j]=sm/L7[i*7+i];}for(let j=i+1;j<nc;j++)Li[i*7+j]=0;}
+        for(let i=0;i<nc;i++)for(let j=0;j<nc;j++){let sm=0;for(let m=i>j?i:j;m<nc;m++)sm+=Li[m*7+i]*Li[m*7+j];Ci[h+i*7+j]=sm;}
+        for(let a=0;a<nc;a++){let sm=0;for(let b=0;b<nc;b++)sm+=Ci[h+a*7+b]*gc[g+b];y[a]=sm;}
+        for(let i=i0;i<i1;i++){const b0=21*i;for(let a=0;a<nc;a++)for(let c=0;c<3;c++){let sm=0;for(let q=0;q<nc;q++)sm+=Ci[h+a*7+q]*B[b0+q*3+c];T[b0+a*3+c]=sm;}}
+        for(let ia=i0;ia<i1;ia++){const ja=oj[ia],ba=21*ia;
+          for(let r=0;r<3;r++){let sm=0;for(let q=0;q<nc;q++)sm+=B[ba+q*3+r]*y[q];rhs[3*ja+r]+=sm;}
+          for(let ib=i0;ib<i1;ib++){const jb=oj[ib],bb=21*ib;
+            for(let r=0;r<3;r++){const row=(3*ja+r)*n3+3*jb;let s0=0,s1=0,s2=0;for(let q=0;q<nc;q++){const a=B[ba+q*3+r];s0+=a*T[bb+q*3];s1+=a*T[bb+q*3+1];s2+=a*T[bb+q*3+2];}S[row]-=s0;S[row+1]-=s1;S[row+2]-=s2;}}}}
+      let dp=null;
+      if(!bad){const L=W.L,yv=W.yv,x=W.dp;let pd=true;       // Cholesky solve of the reduced system
+        for(let j=0;j<n3&&pd;j++){let sm=S[j*n3+j];const rj=j*n3;for(let m=0;m<j;m++)sm-=L[rj+m]*L[rj+m];if(!(sm>0)){pd=false;break;}const d=Math.sqrt(sm);L[rj+j]=d;
+          for(let i=j+1;i<n3;i++){let v=S[i*n3+j];const ri=i*n3;for(let m=0;m<j;m++)v-=L[ri+m]*L[rj+m];L[ri+j]=v/d;}}
+        if(pd){for(let i=0;i<n3;i++){let sm=rhs[i];const ri=i*n3;for(let m=0;m<i;m++)sm-=L[ri+m]*yv[m];yv[i]=sm/L[ri+i];}
+          for(let i=n3-1;i>=0;i--){let sm=yv[i];for(let m=i+1;m<n3;m++)sm-=L[m*n3+i]*x[m];x[i]=sm/L[i*n3+i];}dp=x;}}
+      if(!dp){lam*=10;continue;}
+      let fOk=true;
+      for(let k=0;k<K;k++){const h=k*49,g=k*7,r=k*9,q=k*3;for(let a=0;a<nc;a++)z7[a]=-gc[g+a];
+        for(let i=o0[k];i<o0[k+1];i++){const j=3*oj[i],b0=21*i,d0=dp[j],d1=dp[j+1],d2=dp[j+2];for(let a=0;a<nc;a++)z7[a]-=B[b0+a*3]*d0+B[b0+a*3+1]*d1+B[b0+a*3+2]*d2;}
+        for(let a=0;a<nc;a++){let sm=0;for(let b=0;b<nc;b++)sm+=Ci[h+a*7+b]*z7[b];y[a]=sm;}
+        const th=Math.sqrt(y[0]*y[0]+y[1]*y[1]+y[2]*y[2]);      // rotation update exp(w) * R, translation exp(w) * t + v
+        if(th<1e-12){dR[0]=dR[4]=dR[8]=1;dR[1]=dR[2]=dR[3]=dR[5]=dR[6]=dR[7]=0;}
+        else{const kx=y[0]/th,ky=y[1]/th,kz=y[2]/th,c=Math.cos(th),sn=Math.sin(th),u=1-c;dR[0]=u*kx*kx+c;dR[1]=u*kx*ky-sn*kz;dR[2]=u*kx*kz+sn*ky;dR[3]=u*kx*ky+sn*kz;dR[4]=u*ky*ky+c;dR[5]=u*ky*kz-sn*kx;dR[6]=u*kx*kz-sn*ky;dR[7]=u*ky*kz+sn*kx;dR[8]=u*kz*kz+c;}
+        for(let a=0;a<3;a++){for(let b=0;b<3;b++)Rn[r+a*3+b]=dR[a*3]*R[r+b]+dR[a*3+1]*R[r+3+b]+dR[a*3+2]*R[r+6+b];tn[q+a]=dR[a*3]*t[q]+dR[a*3+1]*t[q+1]+dR[a*3+2]*t[q+2]+y[3+a];}
+        fn[k]=fp?fk[k]+y[6]:fk[k];if(!(fn[k]>0))fOk=false;}
+      for(let j=0;j<n3;j++)Xn[j]=X[j]+dp[j];
+      const c1=fOk?cost(Rn,tn,Xn,fn):Infinity;
+      if(c1<c0){const rel=(c0-c1)/c0;R.set(Rn.subarray(0,9*K));t.set(tn.subarray(0,3*K));X.set(Xn.subarray(0,n3));fk.set(fn.subarray(0,K));c0=c1;lam=Math.max(1e-9,lam/4);ok=true;if(rel<1e-8)it=iters;}else lam*=8;}
     if(!ok)break;}
-  return{Rs,ts,Xs,cStart,cEnd:c0,its};
+  const Rs=[],ts=[],Xs=[],fs=[];for(let k=0;k<K;k++){Rs.push([R[k*9],R[k*9+1],R[k*9+2],R[k*9+3],R[k*9+4],R[k*9+5],R[k*9+6],R[k*9+7],R[k*9+8]]);ts.push([t[k*3],t[k*3+1],t[k*3+2]]);fs.push(fk[k]);}
+  for(let j=0;j<M;j++)Xs.push([X[3*j],X[3*j+1],X[3*j+2]]);
+  return{Rs,ts,Xs,fs,cStart,cEnd:c0,its,trials};
 }
 function fhRefine(){
   // after the scan: bundle-adjust markers + keyframe cameras, re-solve every stored frame, then level the floor (and set the size from the laser when there was no board)
   const fr=FH.frames,Mp=FH.map,m=SCN.meta;if(fr.length<3||Mp.length<4)return null;
-  const f=m.cal.fRel*m.W,cx=m.W/2,cy=m.H/2,nOb=new Map(),free=FH.anchor!=='board';
+  const fc=m.cal.fRel*m.W,cx=m.W/2,cy=m.H/2,nOb=new Map(),free=FH.anchor!=='board';let f=FH.f||fc;const fOf=F=>F.f>0?F.f:f,fOk=v=>v>0.88*fc&&v<1.12*fc;
   for(const F of fr)for(const o of F.obs)nOb.set(o[0],(nOb.get(o[0])||0)+1);
+  // rolling shutter: the read-out time was still being learnt while the first frames came in; now put every frame's markers right with the final value
+  // the picture speed of every frame at the frame's own moment (mean of the speed since the frame before and up to the frame after), and a calm version of it (0.2 s either side) that hand tremor does not reach
+  for(const F of fr)if(F.vf)F.vc=F.vn?F.vf.map((v,k)=>0.5*(v+F.vn[k])):F.vf;
+  for(let i=0;i<fr.length;i++){const F=fr[i];if(!F.vc)continue;const sm=[0,0,0,0,0,0];let n=0;const add=G=>{if(G.vc&&!!G.saved===!!F.saved){for(let k=0;k<6;k++)sm[k]+=G.vc[k];n++;}};
+    for(let j=i;j>=0&&F.tm-fr[j].tm<=0.2;j--)add(fr[j]);for(let j=i+1;j<fr.length&&fr[j].tm-F.tm<=0.2;j++)add(fr[j]);F.vs=sm.map(v=>v/n);}
+  const rsTo=(T,key)=>{const W=m.W,H=m.H;for(const F of fr){if(!F.vf||!F.rs)continue;const a0=F.vu||F.vf,a1=F[key]||F.vf,T0=F.rs;if(a0===a1&&T0[0]===T[0]&&T0[1]===T[1])continue;
+      const fix=(o,iu,iv)=>{let u=o[iu],v=o[iv],x=u-cx,y=v-cy,tau=T0[0]*(u/W-0.5)+T0[1]*(v/H-0.5);u+=tau*(a0[0]*x+a0[1]*y+a0[2]);v+=tau*(a0[3]*x+a0[4]*y+a0[5]);      // back to where it was seen, then to the middle moment with the new values
+        x=u-cx;y=v-cy;tau=T[0]*(u/W-0.5)+T[1]*(v/H-0.5);o[iu]=u-tau*(a1[0]*x+a1[1]*y+a1[2]);o[iv]=v-tau*(a1[3]*x+a1[4]*y+a1[5]);};
+      for(const o of F.obs)fix(o,1,2);if(F.sheet)for(const q of F.sheet)fix(q,2,3);F.rs=T.slice();F.vu=a1;}};
+  if(!FH.rsLive)FH.rsLive=(FH.rs||[0,0]).slice();      // the value learnt while scanning (kept for the scan report)
+  if(FH.rsFix)FH.rs=FH.rsFix.slice();rsTo(FH.rs||[0,0],FH.rsKey||'vc');      // (rsFix, rsKey: test switches)
   // keep markers that were seen often enough and from different enough directions: a marker seen only within a few degrees has no reliable depth
   const dirs=new Map(Mp.map(p=>[p.id,[]]));for(const F of fr){const Cc=fhC(F);for(const o of F.obs){const d=dirs.get(o[0]);if(d)d.push(Cc);}}
   const spread=p=>{const cs=dirs.get(p.id);if(!cs||cs.length<2)return 0;const dv=cs.map(Cc=>V.norm(V.sub(Cc,p.X)));let far=0,bd=1;for(let i=1;i<dv.length;i++){const c=V.dot(dv[0],dv[i]);if(c<bd){bd=c;far=i;}}
     let b2=1;for(let i=0;i<dv.length;i++){const c=V.dot(dv[far],dv[i]);if(c<b2)b2=c;}return Math.acos(clamp(b2,-1,1))/DEG;};
-  const use=Mp.filter(p=>(nOb.get(p.id)||0)>=5&&!(p.exp>=60&&p.seen<0.12*p.exp)&&spread(p)>=5),idx=new Map(use.map((p,i)=>[p.id,i]));if(use.length<4)return null;
+  let use=Mp.filter(p=>(nOb.get(p.id)||0)>=5&&!(p.exp>=60&&p.seen<0.12*p.exp)&&spread(p)>=5);
+  // one marker entered twice (it happens when the picture was skewed or shaken as the marker was first seen): keep the entry seen more often and give it the sightings of the other
+  const idx=new Map(),reIdx=()=>{idx.clear();use.forEach((p,i)=>idx.set(p.id,i));};
+  const merge=()=>{const ren=new Map(),dead=new Set();for(let a=0;a<use.length;a++){if(dead.has(a))continue;for(let b=a+1;b<use.length;b++){if(dead.has(b)||V.len(V.sub(use[a].X,use[b].X))>=6.5)continue;
+        const keepA=(nOb.get(use[a].id)||0)>=(nOb.get(use[b].id)||0),k=keepA?a:b,d=keepA?b:a;ren.set(use[d].id,use[k].id);dead.add(d);if(d===a)break;}}
+    if(!ren.size)return false;
+    for(const F of fr){const seen=new Set(F.obs.map(o=>o[0]));F.obs=F.obs.filter(o=>{const r=ren.get(o[0]);if(r==null)return true;if(seen.has(r))return false;o[0]=r;seen.add(r);return true;});}
+    use=use.filter((p,i)=>!dead.has(i));reIdx();return true;};
+  merge();reIdx();if(use.length<4)return null;
   const kf=[];let lc=null,lr=null,ls=null;
   for(const F of fr){const Cc=fhC(F);if(!lc||V.len(V.sub(Cc,lc))>6||rotAng(F.R,lr)>2.5*DEG||(F.sheet&&(!ls||V.len(V.sub(Cc,ls))>6))){kf.push(F);lc=Cc;lr=F.R;if(F.sheet)ls=Cc;}}
-  const KF=kf.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const pj=fhProj(F,use[j].X,f,cx,cy);if(Math.hypot(pj[0]-q[1],pj[1]-q[2])<4)o.push([j,q[1],q[2]]);}return{R:F.R,t:F.t,o,s:F.sheet};});
-  const ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,20,free);
-  use.forEach((p,j)=>{p.X=ba.Xs[j];});FH.map=use;kf.forEach((F,k)=>{F.R=ba.Rs[k];F.t=ba.ts[k];});
-  const resect=(F,it)=>{const X=[],uv=[];for(const o of F.obs){const j=idx.get(o[0]);if(j!=null){X.push(use[j].X);uv.push([o[1],o[2]]);}}const nm=X.length;
-    if(F.sheet)for(const q of F.sheet){X.push([q[0],q[1],0]);uv.push([q[2],q[3]]);}
-    if(X.length<5)return null;const r=fhPnP(F,X,uv,f,cx,cy,it,1.5);F.R=r.R;F.t=r.t;r.nm=nm;return r;};
-  let e2=0,n=0,drop=0;const ok=fr.map(F=>{const r=resect(F,8);if(!r)return false;let q=0,k=0;for(let i=0;i<r.nm;i++)if(r.res[i]<3){q+=r.res[i]**2;k++;}e2+=q;n+=k;
-    if(F.sheet){let s2=0;for(let i=r.nm;i<r.res.length;i++)s2+=r.res[i]**2;if(Math.sqrt(s2/(r.res.length-r.nm))<1.5&&(!r.nm||k>=0.6*r.nm))return true;}
+  // Rolling shutter, together with the markers. The map made while scanning has taken up part of the skew, so the read-out time learnt live is too small,
+  // and tremor in the measured picture speed pulls it towards zero as well. So: search the read-out time (along the rows and along the columns) for which markers
+  // and cameras fit best when both are free, on a part of the keyframes and with the calm picture speed. The pictures are then put right with the full speed.
+  if(!FH.rsFix&&FH.rsA&&Math.max(FH.rsA[0],FH.rsA[1])>1e5){const W=m.W,H=m.H,kv=kf.filter(F=>F.vs&&F.rs),stp=Math.max(1,Math.ceil(kv.length/90)),sub=kv.filter((F,i)=>i%stp===0);
+    if(sub.length>=12){const back=(F,u,v)=>{const a=F.vu||F.vf,T0=F.rs,x=u-cx,y=v-cy,tau=T0[0]*(u/W-0.5)+T0[1]*(v/H-0.5);return[u+tau*(a[0]*x+a[1]*y+a[2]),v+tau*(a[3]*x+a[4]*y+a[5])];};      // a marker as it was seen
+      const raw=sub.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const pj=fhProj(F,use[j].X,fOf(F),cx,cy);if(Math.hypot(pj[0]-q[1],pj[1]-q[2])>=4)continue;const r=back(F,q[1],q[2]);o.push([j,r[0],r[1]]);}return o;});
+      const rawS=sub.map(F=>F.sheet?F.sheet.map(q=>{const r=back(F,q[2],q[3]);return[q[0],q[1],r[0],r[1]];}):null);
+      const cntM=new Int32Array(use.length),mi=new Int32Array(use.length).fill(-1),Xs=[];for(const o of raw)for(const q of o)cntM[q[0]]++;for(let j=0;j<use.length;j++)if(cntM[j]>=2){mi[j]=Xs.length;Xs.push(use[j].X);}
+      const cost=T=>{const fwd=(F,u,v)=>{const a=F.vs,x=u-cx,y=v-cy,tau=T[0]*(u/W-0.5)+T[1]*(v/H-0.5);return[u-tau*(a[0]*x+a[1]*y+a[2]),v-tau*(a[3]*x+a[4]*y+a[5])];};
+        const K2=sub.map((F,k)=>{const o=[];for(const q of raw[k]){if(mi[q[0]]<0)continue;const r=fwd(F,q[1],q[2]);o.push([mi[q[0]],r[0],r[1]]);}return{R:F.R,t:F.t,f:fOf(F),o,s:rawS[k]?rawS[k].map(q=>{const r=fwd(F,q[2],q[3]);return[q[0],q[1],r[0],r[1]];}):null};});
+        return fhBA(K2,Xs,f,cx,cy,8,free,{w:(0.3/(0.02*fc))**2,f0:median(K2.map(q=>q.f))}).cEnd;};
+      if(Xs.length>=8){let T=FH.rs.slice();
+        for(let round=0;round<2;round++){const h=round?0.003:0.006,j0=cost(T),Tn=T.slice();
+          for(let ax=0;ax<2;ax++){const Tp=T.slice(),Tm=T.slice();Tp[ax]+=h;Tm[ax]-=h;const jp=cost(Tp),jm=cost(Tm),cur=jp+jm-2*j0;if(cur>0.004*j0)Tn[ax]=clamp(T[ax]-0.5*(jp-jm)/cur*h,T[ax]-0.02,T[ax]+0.02);}
+          T=Tn.map(v=>clamp(v,-0.05,0.05));}
+        FH.rs=T;rsTo(T,'vc');}}}
+  const mkKF=()=>kf.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const pj=fhProj(F,use[j].X,fOf(F),cx,cy);if(Math.hypot(pj[0]-q[1],pj[1]-q[2])<4)o.push([j,q[1],q[2]]);}return{R:F.R,t:F.t,f:fOf(F),o,s:F.sheet};});let KF=mkKF();
+  // every keyframe has its own lens value (focal length) as an unknown: a phone refocuses as it moves, and a calibration can be a little off
+  let ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,20,free,{w:(0.3/(0.02*fc))**2,f0:median(KF.map(q=>q.f))});
+  if(!ba.fs.every(fOk))ba=fhBA(KF,use.map(p=>p.X),f,cx,cy,20,free);
+  use.forEach((p,j)=>{p.X=ba.Xs[j];});FH.map=use;kf.forEach((F,k)=>{F.R=ba.Rs[k];F.t=ba.ts[k];F.f=ba.fs[k];});
+  if(merge()){KF=mkKF();const b2=fhBA(KF,use.map(p=>p.X),f,cx,cy,12,free,{w:(0.3/(0.02*fc))**2,f0:median(KF.map(q=>q.f))});      // the adjustment has brought two entries of one marker together: one marker, and once more
+    if(b2.fs.every(fOk)){ba=Object.assign(b2,{its:ba.its+b2.its,cStart:ba.cStart});use.forEach((p,j)=>{p.X=b2.Xs[j];});kf.forEach((F,k)=>{F.R=b2.Rs[k];F.t=b2.ts[k];F.f=b2.fs[k];});}FH.map=use;}
+  // every stored frame again on the adjusted markers. A tilted view of enough markers also tells that frame's own lens value (own = 1).
+  const own=new Uint8Array(fr.length),dist=new Float64Array(fr.length);
+  const pts=F=>{const X=[],uv=[];for(const o of F.obs){const j=idx.get(o[0]);if(j!=null){X.push(use[j].X);uv.push([o[1],o[2]]);}}const nm=X.length;if(F.sheet)for(const q of F.sheet){X.push([q[0],q[1],0]);uv.push([q[2],q[3]]);}return{X,uv,nm};};
+  const resect=(F,it,i)=>{const{X,uv,nm}=pts(F);if(X.length<5)return null;const f0=fOf(F);let r=null;
+    if(X.length>=10&&fhTilt(F)>=18*DEG&&fhWide(uv,m.W,m.H)){r=fhPnP(F,X,uv,f0,cx,cy,it,1.5,{w:(0.3/(0.015*fc))**2,f0});if(fOk(r.f)){F.f=r.f;own[i]=1;}else r=null;}
+    if(!r){r=fhPnP(F,X,uv,f0,cx,cy,it,1.5);F.f=f0;}
+    F.R=r.R;F.t=r.t;r.nm=nm;const Cc=fhC(F),ds=[];for(let q=0;q<nm;q++)ds.push(V.len(V.sub(X[q],Cc)));const dm=ds.length?median(ds):0,dc=F.R[8]>0.2?-Cc[2]/F.R[8]:0;dist[i]=dc>0.4*dm&&dc<2.5*dm?dc:dm;return r;};
+  let e2=0,n=0,drop=0;const score=r=>{let q=0,k=0;for(let i=0;i<r.nm;i++)if(r.res[i]<3){q+=r.res[i]**2;k++;}return[q,k];};
+  const rs=fr.map((F,i)=>resect(F,8,i));
+  // The lens value over the scan. One picture alone gives it to within a few tenths of a percent (less when the lens stabiliser shifts the picture),
+  // but it changes slowly: it follows the distance (the camera refocuses) and drifts a little. So: a line through all single values against 1/distance,
+  // plus what is left over, averaged over 0.4 s either side. Every frame, also those seen square-on, then gets the smooth value and its pose again.
+  const oi=[];for(let i=0;i<fr.length;i++)if(own[i])oi.push(i);
+  let fmod=null;const fmed=oi.length?median(oi.map(i=>fr[i].f)):f,raw=new Float64Array(fr.length);for(const i of oi)raw[i]=fr[i].f;
+  if(oi.length>=30){let xs=oi.map(i=>1/dist[i]),ys=oi.map(i=>raw[i]),a=0,b=0,sd=0,sb=0,sx=0;
+    for(let it=0;it<3;it++){const nn=xs.length,xm=xs.reduce((p,v)=>p+v,0)/nn,ym=ys.reduce((p,v)=>p+v,0)/nn;let sxx=0,sxy=0;for(let q=0;q<nn;q++){sxx+=(xs[q]-xm)**2;sxy+=(xs[q]-xm)*(ys[q]-ym);}
+      b=sxx>0?sxy/sxx:0;a=ym-b*xm;const e=xs.map((x,q)=>ys[q]-a-b*x);sd=Math.sqrt(e.reduce((p,v)=>p+v*v,0)/nn);sb=sxx>0?sd/Math.sqrt(sxx):1e9;sx=Math.sqrt(sxx/nn)/xm;
+      const kp=e.map(v=>Math.abs(v)<=Math.max(3*sd,1e-9));if(kp.every(v=>v))break;xs=xs.filter((v,q)=>kp[q]);ys=ys.filter((v,q)=>kp[q]);if(xs.length<20)break;}
+    if(xs.length>=20&&sx>0.06&&b>4*sb)fmod={a,b,sd};}
+  const base=i=>fmod&&dist[i]>0?fmod.a+fmod.b/dist[i]:fmed,sm=new Float64Array(fr.length),has=new Uint8Array(fr.length);
+  {let lo=0,hi=0;for(let i=0;i<fr.length;i++){const F=fr[i];      // own frames within 0.4 s (same session): mean of (single value - line)
+      while(lo<oi.length&&(fr[oi[lo]].tm<F.tm-0.4||!!fr[oi[lo]].saved!==!!F.saved&&oi[lo]<i))lo++;if(hi<lo)hi=lo;while(hi<oi.length&&fr[oi[hi]].tm<=F.tm+0.4&&!!fr[oi[hi]].saved===!!F.saved)hi++;
+      if(hi-lo>=4){let sum=0;for(let q=lo;q<hi;q++)sum+=raw[oi[q]]-base(oi[q]);const v=sum/(hi-lo),th=0.001*fmed;sm[i]=v>th?v-th:v<-th?v+th:0;has[i]=1;}}}
+  for(let i=0;i<fr.length;i++){if(!rs[i])continue;const F=fr[i];let fv;
+    if(has[i])fv=base(i)+sm[i];
+    else if(fmod)fv=base(i);
+    else{let pv=-1,q=-1;for(let j=i-1;j>=0;j--)if(has[j]){pv=j;break;}for(let j=i+1;j<fr.length;j++)if(has[j]){q=j;break;}      // no line: from the nearest frames that have a value
+      const fa=pv>=0?base(pv)+sm[pv]:NaN,fb=q>=0?base(q)+sm[q]:NaN;fv=pv>=0&&q>=0?fa+(fb-fa)*clamp((F.tm-fr[pv].tm)/Math.max(1e-6,fr[q].tm-fr[pv].tm),0,1):pv>=0?fa:q>=0?fb:fmed;}
+    F.f=clamp(fv,0.97*fmed,1.03*fmed);}
+  // the markers once more with these lens values held, then every frame on them
+  {const KF2=kf.map(F=>{const o=[];for(const q of F.obs){const j=idx.get(q[0]);if(j==null)continue;const pj=fhProj(F,use[j].X,F.f,cx,cy);if(Math.hypot(pj[0]-q[1],pj[1]-q[2])<4)o.push([j,q[1],q[2]]);}return{R:F.R,t:F.t,f:F.f,o,s:F.sheet};}),b2=fhBA(KF2,use.map(p=>p.X),f,cx,cy,10,free);
+    if(b2.cEnd<=b2.cStart){ba=Object.assign(b2,{its:ba.its+b2.its,cStart:ba.cStart});use.forEach((p,j)=>{p.X=b2.Xs[j];});kf.forEach((F,k)=>{F.R=b2.Rs[k];F.t=b2.ts[k];});}}
+  for(let i=0;i<fr.length;i++){if(!rs[i])continue;const F=fr[i],{X,uv,nm}=pts(F),r=fhPnP(F,X,uv,F.f,cx,cy,8,1.5);F.R=r.R;F.t=r.t;r.nm=nm;rs[i]=r;}
+  // The red line of a frame is read out at its own moment (rolling shutter): give the frame the pose of that moment, from where the frames before and after it stand.
+  {const T=FH.rs||[0,0];if(T[0]||T[1]){const nS=m.nS,P=SCN.profiles,W=m.W,H=m.H,RT=fr.map(F=>({R:F.R,t:F.t}));
+    for(let i=0;i<fr.length;i++){const F=fr[i];if(!rs[i]||F.pi<0||!P[F.pi])continue;const cam=P[F.pi].cam;let su=0,sv=0,n=0;for(let q=0;q<nS;q++){const z=cam[q*3+2];if(z!==z)continue;su+=cam[q*3]/z;sv+=cam[q*3+1]/z;n++;}if(!n)continue;
+      const tau=T[0]*((cx+fc*su/n)/W-0.5)+T[1]*((cy+fc*sv/n)/H-0.5);if(!tau)continue;
+      let a=i,b=i;if(i>0&&rs[i-1]&&F.tm-fr[i-1].tm<0.25&&!!fr[i-1].saved===!!F.saved)a=i-1;if(i<fr.length-1&&rs[i+1]&&fr[i+1].tm-F.tm<0.25&&!!fr[i+1].saved===!!F.saved)b=i+1;if(a===b)continue;
+      const dtt=fr[b].tm-fr[a].tm;if(!(dtt>0.004))continue;const sf=tau/dtt,Ca=fhC(RT[a]),Cb=fhC(RT[b]),Ci=fhC(RT[i]);
+      const Rd=m3mul(RT[b].R,m3T(RT[a].R)),w=[0.5*(Rd[7]-Rd[5]),0.5*(Rd[2]-Rd[6]),0.5*(Rd[3]-Rd[1])],wl=Math.hypot(w[0],w[1],w[2]),Rs=rotV(wl>1e-12?V.mul(w,sf*Math.asin(Math.min(1,wl))/wl):[0,0,0]);
+      const Rn=m3mul(Rs,RT[i].R),Cn=V.add(Ci,V.mul(V.sub(Cb,Ca),sf));F.R=Rn;F.t=V.mul(m3v(Rn,Cn),-1);}}}
+  f=fmed;FH.f=f;const fo=fr.filter((F,i)=>rs[i]&&F.pi>=0).map(F=>F.f).sort((p,q)=>p-q),fRange=fo.length?[fo[Math.floor(0.05*(fo.length-1))],fo[Math.ceil(0.95*(fo.length-1))]]:[f,f];
+  const ok=rs.map((r,i)=>{if(!r)return false;const F=fr[i],[q,k]=score(r);e2+=q;n+=k;
+    if(F.sheet){let s2=0;for(let j=r.nm;j<r.res.length;j++)s2+=r.res[j]**2;if(Math.sqrt(s2/(r.res.length-r.nm))<1.5&&(!r.nm||k>=0.6*r.nm))return true;}
     return r.nm>=5&&k>=0.6*r.nm;});
-  FH.G=null;if(FH.keepFrame)fhAlignSaved();const G0=FH.G,lv=fhLevel(true);   // floor to z = 0; size from the laser on the floor (a small correction when the board or the first step already set it)
+  FH.G=null;FH.lz=null;if(FH.keepFrame)fhAlignSaved();const lv=fhLevel(true);   // floor to z = 0; the laser plane and the true size from the red line beside the floor markers
+  let an=null;if(FH.lz&&!m.mkOnly){try{an=fhAnchor();
+      if(an&&(FH.lz.cal||FH.lz.nF<60)&&an.sel&&an.sel.size>=8){const lf=fhLaserFit({n:[0,0,1],d:0},0,an.sel);      // no marker beside the line (or hardly ever): the laser plane from the floor points of the profiles just anchored, then anchor again
+        if(lf&&(FH.lz.cal||lf.nF>=3*FH.lz.nF)){const ai=m.cal.orient==='v'?0:1,s=lf.m[ai]*m.cal.c/m.cal.n[ai],sc=free&&s>0.25&&s<4?s:1;if(sc!==1){const G0=FH.G;fhSim([1,0,0,0,1,0,0,0,1],[0,0,0],sc);if(G0)FH.G={Q:G0.Q,X0:G0.X0,s:G0.s*sc};if(lv){lv.s*=sc;lv.sn=lf.n;}FH.scaled=true;}
+          FH.lz={m:V.mul(lf.m,1/sc),k:lf.k,n:lf.n,nF:lf.nF,rms:lf.rms*sc,ang:lf.ang,conf:lf.conf,fb:true};an=fhAnchor()||an;}}
+    }catch(e){console.error(e);}}
+  const mCal=V.mul(m.cal.n,1/m.cal.c),loose=an&&an.sig>0.6,fxOf=F=>{const k=fc/fOf(F);return FH.lz?{m:FH.lz.m,k}:(Math.abs(k-1)>1e-9?{m:mCal,k}:null);};
   if(FH.saved){}else if(!free){const p=cbPitch(),G=FH.G;m.fhBoard=[[CB.x0,CB.y0],[CB.x1,CB.y0],[CB.x1,CB.y1],[CB.x0,CB.y1]].map(c=>{const X=[c[0]*p,c[1]*p,0],Y=G?V.mul(m3v(G.Q,V.sub(X,G.X0)),G.s):X;return[Y[0],Y[1]];});}else m.fhBoard=null;
   const Cs=fr.map(F=>fhC(F));
   for(let i=0;i<fr.length;i++){const F=fr[i];let good=ok[i];
     if(good&&i>0&&i<fr.length-1&&ok[i-1]&&ok[i+1]&&!fr[i-1].saved&&!F.saved){const mid=V.mul(V.add(Cs[i-1],Cs[i+1]),0.5),span=V.len(V.sub(Cs[i+1],Cs[i-1]));if(V.len(V.sub(Cs[i],mid))>Math.max(10,0.5*span))good=false;}
-    if(F.pi>=0){const p=SCN.profiles[F.pi];if(p){if(good)p.pose={R:m3T(F.R),C:Cs[i]};else{p.pose=null;drop++;}}}}
-  return{rms:n?Math.sqrt(e2/n):NaN,kf:kf.length,ba,drop,floor:lv?lv.inl:0,scale:lv?lv.s:1,scaleN:lv?lv.sn:0};
+    if(F.pi>=0){const p=SCN.profiles[F.pi];if(p){const a=an?an.w[i]:null;if(good&&loose&&!a)good=false;   // the picture jitters against the laser and this profile has no floor to hold on to: leave it out
+      if(good){p.pose={R:m3T(F.R),C:Cs[i]};const fx=fxOf(F);p.fix=fx?(a?{m:fx.m,k:fx.k,w:a.w}:fx):null;p.cut=a&&a.rms>0?Math.min(3,3*a.rms):0;}else{p.pose=null;p.fix=null;p.cut=0;drop++;}}}}
+  return{rms:n?Math.sqrt(e2/n):NaN,kf:kf.length,ba,drop,floor:lv?lv.inl:0,scale:lv?lv.s:1,scaleN:lv?lv.sn:0,f,df:f/fc-1,fLo:fRange[0],fHi:fRange[1],fOwn:oi.length,fMod:fmod,rs:(FH.rs||[0,0]).slice(),lz:FH.lz?{ang:FH.lz.ang,rms:FH.lz.rms,n:FH.lz.n,nF:FH.lz.nF,conf:FH.lz.conf,cal:!!FH.lz.cal,fb:!!FH.lz.fb}:null,an:an?{sig:an.sig,nA:an.nA,nA0:an.nA0||0,nB:an.nB,none:an.none,pred:an.pred||null,two:an.w.filter(a=>a&&a.two).length}:null};
+}
+/* ---- scan report: everything needed to look at a scan afterwards (and a few small camera pictures) ---- */
+const SF_VER='28 Nov 2026 · d';
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s);}
+function unb64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+function fhSnap(tag){
+  const S=FH.snaps;if(!S||S.length>=5||S.some(q=>q.tag===tag)||R.src==='demo')return;
+  try{const w=Math.round(R.W*Math.min(1,720/Math.max(R.W,R.H))),h=Math.round(R.H*w/R.W),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(pcan,0,0,w,h);
+    const r1=v=>+v.toFixed(1);S.push({tag,fi:FH.fi,state:FH.state,img:c.toDataURL('image/jpeg',0.6),dets:(FH.dets||[]).map(d=>[r1(d.u),r1(d.v),r1(d.r),d.ring?1:0]),onLine:((FH.dets&&FH.dets.onLine)||[]).map(d=>[r1(d.u),r1(d.v),r1(d.r)]),stat:Array.from(FH.mstat||[])});}catch(e){}
+}
+function fhReport(){
+  const m=SCN.meta;if(!m||m.mode!=='freehand')return null;const nS=m.nS,P=SCN.profiles,f=m.cal.fRel*m.W,cx=m.W/2,cy=m.H/2,vert=m.orient==='v',r5=v=>+v.toFixed(5),r2=v=>+v.toFixed(2);
+  const pos=new Int16Array(P.length*nS);
+  P.forEach((p,k)=>{const c=p.cam;for(let i=0;i<nS;i++){const z=c[i*3+2];pos[k*nS+i]=z===z?Math.round(16*(vert?cx+f*c[i*3]/z:cy+f*c[i*3+1]/z)):-32768;}});
+  let tr=null;try{const t=R.track;if(t)tr={label:t.label,settings:t.getSettings?t.getSettings():null};}catch(e){}
+  const flat=(a,g)=>{const o=[];for(const q of a)for(const v of q)o.push(g(v));return o;};
+  return{app:'ScanForge',ver:SF_VER,ua:navigator.userAgent,when:new Date().toISOString(),screen:[screen.width,screen.height,window.devicePixelRatio||1],
+    video:{W:R.W,H:R.H,src:R.src,fps:r2(R.fps||0),track:tr},st:{det:ST.det,scan:ST.scan,rig:{method:ST.rig.method,cbW:ST.rig.cbW}},
+    meta:{mode:m.mode,motion:m.motion,W:m.W,H:m.H,nS,step:m.step,orient:m.orient,mkOnly:!!m.mkOnly,src:m.src,date:m.date,cal:m.cal,fhBox:m.fhBox||null,fhBoard:m.fhBoard||null},
+    fh:{anchor:FH.anchor,scaled:FH.scaled,saved:FH.saved,f:FH.f,rs:FH.rs,rsLive:FH.rsLive,rsA:FH.rsA,rawObs:true,fi:FH.fi,nLost:FH.nLost,ref:FH.ref,rb:FH.rb,lz:FH.lz,ms:r2(FH.ms||0),
+      map:FH.map.map(q=>({id:q.id,X:q.X.map(r2),n:q.n,seen:q.seen,exp:q.exp})),
+      frames:FH.frames.map(F=>{const a=F.vu||F.vf,T=F.rs,raw=(u,v)=>{if(!a||!T)return[u,v];const x=u-cx,y=v-cy,tau=T[0]*(u/m.W-0.5)+T[1]*(v/m.H-0.5);return[u+tau*(a[0]*x+a[1]*y+a[2]),v+tau*(a[3]*x+a[4]*y+a[5])];},
+        o={tm:+F.tm.toFixed(3),R:F.R.map(r5),t:F.t.map(r2),obs:flat(F.obs.map(q=>[q[0]].concat(raw(q[1],q[2]))),r2),pi:F.pi,f:r2(F.f||0)};if(F.vf){o.vf=F.vf.map(v=>+v.toFixed(4));if(F.vn)o.vn=F.vn.map(v=>+v.toFixed(4));}      // the markers as seen in the picture (the rolling-shutter correction undone)
+        if(F.ol)o.ol=F.ol.map(q=>q.map(r2));if(F.saved)o.saved=1;if(F.sheet)o.sheet=flat(F.sheet.map(q=>[q[0],q[1]].concat(raw(q[2],q[3]))),r2);return o;}),
+      log:FH.log},
+    prof:{n:P.length,nS,t:P.map(q=>+q.t.toFixed(3)),ok:P.map(q=>q.pose?1:0),turn:flat(P.map(q=>q.fix&&q.fix.w?[q.fix.w[0]*1e5,q.fix.w[1]*1e5]:[0,0]),Math.round),cut:P.map(q=>r2(q.cut||0)),pos:b64(new Uint8Array(pos.buffer))},
+    snaps:FH.snaps||[],result:$('scanRes').textContent};
+}
+async function saveReport(){const o=fhReport();if(!o)return toast('No handheld scan to report',true);await saveFile('scanforge_report_'+stamp()+'.json',new Blob([JSON.stringify(o)],{type:'application/json'}));}
+function fhLoadReport(o){   // put a saved report back: fhRefine() and buildModel() then run on it as they did after the scan
+  const m=o.meta,nS=m.nS;SCN.meta=Object.assign({},m);SCN.running=false;SCN.busy=false;fhReset();
+  const pos=new Int16Array(unb64(o.prof.pos).buffer),cal=m.cal,f=cal.fRel*m.W,cx=m.W/2,cy=m.H/2,vert=m.orient==='v',n=cal.n,c=cal.c;SCN.profiles=[];
+  for(let k=0;k<o.prof.n;k++){const cam=new Float32Array(nS*3).fill(NaN);
+    for(let i=0;i<nS;i++){const q=pos[k*nS+i];if(q===-32768)continue;const sv=i*m.step+0.5,u=vert?q/16:sv,v=vert?sv:q/16,dx=(u-cx)/f,dy=(v-cy)/f,t=c/(n[0]*dx+n[1]*dy+n[2]);cam[i*3]=t*dx;cam[i*3+1]=t*dy;cam[i*3+2]=t;}
+    SCN.profiles.push({t:o.prof.t[k],k,cam,pose:null});}
+  const fh=o.fh;Object.assign(FH,{anchor:fh.anchor,scaled:fh.scaled,saved:!!fh.saved,keepFrame:false,f:fh.f||0,rs:(fh.rsLive||fh.rs||[0,0]).slice(),rsA:(fh.rsA||[0,0]).slice(),fi:fh.fi,nLost:fh.nLost,log:fh.log||[],snaps:o.snaps||[]});
+  FH.map=fh.map.map(q=>({id:q.id,X:q.X.slice(),A:new Float64Array(9),b:[0,0,0],n:q.n,seen:q.seen,exp:q.exp,bad:0,lastC:[1e9,0,0]}));
+  FH.frames=fh.frames.map(F=>{const obs=[];for(let i=0;i<F.obs.length;i+=3)obs.push([F.obs[i],F.obs[i+1],F.obs[i+2]]);let sheet=null;if(F.sheet){sheet=[];for(let i=0;i<F.sheet.length;i+=4)sheet.push(F.sheet.slice(i,i+4));}
+    const fr={tm:F.tm,R:orthoR(F.R),t:F.t.slice(),obs,sheet,pi:F.pi,f:F.f||0};if(F.vf){fr.vf=F.vf.slice();fr.rs=fh.rawObs?[0,0]:(F.rs||[0,0]).slice();if(F.vn)fr.vn=F.vn.slice();}if(F.ol)fr.ol=F.ol;if(F.saved)fr.saved=true;if(F.pi>=0&&SCN.profiles[F.pi])SCN.profiles[F.pi].pose={R:m3T(fr.R),C:fhC(fr)};return fr;});
+  const Lf=FH.frames[FH.frames.length-1];FH.pose=Lf?{R:Lf.R.slice(),t:Lf.t.slice()}:null;
 }
 function fhPreview(data){
   const pv=FH.pv,now=performance.now(),still=R.src==='image'||(R.src==='video'&&vid.paused);
@@ -2468,10 +2917,11 @@ function buildModel(){
     }
   }else if(fh){
     const bx=ms.fhCrop&&m.fhBox,zCap=Math.max(450,1.6*(fin(m.cal.Zc)?m.cal.Zc:370)),bq=ms.noTable&&m.fhBoard?m.fhBoard:null;   // the sheet lies beside the object: its print only confuses the laser
-    for(let kk=0;kk<K;kk++){const pr=P[keep[kk]],ps=pr.pose,c=pr.cam,o=kk*nS;if(!ps){camC.push(null);continue;}const Rm=ps.R,Cc=ps.C;camC.push([Cc[0],-Cc[1],-Cc[2]]);
+    const tmp=new Float32Array(nS*3);
+    for(let kk=0;kk<K;kk++){const pr=P[keep[kk]],ps=pr.pose,o=kk*nS;if(!ps){camC.push(null);continue;}const c=pr.fix?fhFixCam(pr.cam,nS,pr.fix,tmp):pr.cam,Rm=ps.R,Cc=ps.C,tc=ms.noTable&&pr.cut>1?pr.cut:0;camC.push([Cc[0],-Cc[1],-Cc[2]]);      // tc: a profile whose floor is noisy (far away) takes a little more off the table
       for(let i=0;i<nS;i++){const x=c[i*3];if(x!==x)continue;const y=c[i*3+1],z=c[i*3+2];if(z>zCap)continue;
         const wx=Rm[0]*x+Rm[1]*y+Rm[2]*z+Cc[0],wy=Rm[3]*x+Rm[4]*y+Rm[5]*z+Cc[1],wz=Rm[6]*x+Rm[7]*y+Rm[8]*z+Cc[2];if(bx&&(wx<bx[0]||wx>bx[1]||wy<bx[2]||wy>bx[3]))continue;
-        if(bq&&wz>-14&&inQuad(bq,wx,wy,6))continue;
+        if(bq&&wz>-14&&inQuad(bq,wx,wy,6))continue;if(tc&&-wz<tc)continue;
         X[o+i]=wx;Y[o+i]=-wy;Z[o+i]=-wz;}}
   }else{
     const vert=m.orient==='v',dir=+sp.lin||1,Zr=m.cal.Zref;
@@ -2872,6 +3322,8 @@ function wire(){
   $('btnScan').addEventListener('click',()=>{if(SCN.busy)return;if(SCN.running)stopScan();else if(scanReady())startScan();else toast(!CAL?'Calibrate first':!R.W?'Start the camera or open a video first':'Frame shape differs from the calibration',true);});
   $('btnStep').addEventListener('click',captureStep);
   $('btnMk').addEventListener('click',()=>{if(SCN.busy||SCN.running)return;if(scanReady())startScan(true);else toast(!CAL?'Calibrate first':!R.W?'Start the camera or open a video first':'Frame shape differs from the calibration',true);});
+  $('btnDiag').addEventListener('click',()=>{saveReport();});
+  $('verLine').textContent='Version '+SF_VER;
   $('btnMkClr').addEventListener('click',()=>{MK.map=null;MK.frames=null;scanButtons();setRes('scanRes','Captured markers cleared.','');});
   $('btnTimer').addEventListener('click',()=>{const b=$('btnTimer');if(!UI.timerT0){UI.timerT0=performance.now();b.textContent='Stop';toast('Tap Stop when the turntable has made one full turn');}else{const s=(performance.now()-UI.timerT0)/1000;UI.timerT0=0;b.textContent='Time it';if(s>1)setB('scan.trev',+s.toFixed(2));}});
   $('btnPin').addEventListener('click',axisFromPin);
@@ -2900,7 +3352,7 @@ wire();initBindings();relabel();updateCalChip();renderCalTable();calStatus();ren
 setTab(CAL?'scan':'cal');setCalStep(CAL&&CAL.method==='guided'?4:1);setView('cam');
 if(CAL&&ST.scan.axisZ==null)$('axZauto').textContent='Blank = auto ('+fx(CAL.Zc,1)+' mm)';
 if(inViewer())$('startMsg').textContent='Inside the Claude viewer the camera is blocked: open a recorded video or photos, or host this file on HTTPS for live scanning.';
-window.__SF={ST,R,CW,SCN,PROF,BW,CBW,MK,fhFloor,fhScale,detectRings,solvePlanar,cbSolveUI,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
+window.__SF={ST,R,CW,SCN,PROF,BW,CBW,MK,fhFloor,fhScale,fhLaserFit,fhAnchor,fhFixCam,fhBA,fhLevel,fhReacc,fhPnP,fhCovRebuild,fhLaserLive,fhReport,fhLoadReport,fhRebundle,fhRefine2:()=>fhRefine(),detectRings,solvePlanar,cbSolveUI,FH,detectMarkers,fhRefine,detectSheet,solveBoard,sheetPDF,get CAL(){return CAL;},set CAL(c){applyCal(c);},get MODEL(){return MODEL;},processData,setFrameSize,solveGuided,solveManual,detectLine,buildModel,buildMesh,captureRef,captureBlock,trySolve,startScan,stopScan,scanFrame,setTab,setView,setB,openFiles,stlBlob,dxfText,zipStore,useFov,useRuler,startRuler,axisFromPin,captureProfile,glUpload,glFit};
 }
 </script>
 </body>
